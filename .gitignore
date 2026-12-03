@@ -1,0 +1,6 @@
+.orchestra/
+**/bin/
+**/obj/
+node_modules/
+dist/
+target/
