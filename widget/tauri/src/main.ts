@@ -10,7 +10,7 @@ import './style.css';
 
 type Quota = { Label: string; Kind: string; Used: number; Reset: string };
 type Provider = { Name: string; Status: string; Windows: Quota[] };
-type Preferences = { x?: number; y?: number; topmost?: boolean; style?: string; providers?: string[] };
+type Preferences = { x?: number; y?: number; topmost?: boolean; style?: string; providers?: string[]; interface?: string };
 
 const names = ['Codex / ChatGPT','Claude','Antigravity','GitHub Copilot'];
 const logos = [openai, claude, antigravity, copilot];
@@ -80,12 +80,13 @@ function renderProviders() {
   const palette = theme.providers.split(' ');
   list.replaceChildren(...providers.map((provider, i) => {
     const card = element('section','provider');
-    card.style.setProperty('--provider','#'+palette[i]);
+    card.style.setProperty('--provider','#'+palette[i % palette.length]);
     const heading = element('h2','',provider.Name);
     const logo = new Image(17,17);
-    logo.src = logos[i];
+    const brand = logos[names.indexOf(provider.Name)];
+    if (brand) logo.src = brand;
     logo.alt = '';
-    heading.prepend(logo);
+    if (brand) heading.prepend(logo);
     const header = element('header');
     header.append(heading);
     if (provider.Status !== 'Current') header.append(element('span','state',provider.Status));
@@ -109,7 +110,7 @@ function renderProviders() {
       card.append(row);
     }
     return card;
-  }).filter((_, i) => !preferences.providers || preferences.providers.includes(names[i])));
+  }).filter((_, i) => !preferences.providers || preferences.providers.includes(providers[i].Name)));
 }
 
 function tell(text: string, error = false) {
@@ -120,8 +121,8 @@ function clock(time: Date) {
   return time.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit',hour12:false});
 }
 function isReading(value: unknown): value is Provider[] {
-  return Array.isArray(value) && value.length === names.length && value.every((p,i) =>
-    p && p.Name === names[i] && typeof p.Status === 'string' && Array.isArray(p.Windows) &&
+  return Array.isArray(value) && value.length <= 15 && value.every((p,i) =>
+    p && typeof p.Name === 'string' && typeof p.Status === 'string' && Array.isArray(p.Windows) &&
     p.Windows.every((q: Quota) => q && typeof q.Label === 'string' && typeof q.Reset === 'string' &&
       typeof q.Used === 'number' && Number.isFinite(q.Used) && q.Used >= 0 && q.Used <= 100));
 }
@@ -146,21 +147,6 @@ async function refreshUsage() {
 }
 
 function showStyles() {
-  const panel = byId('provider-settings');
-  panel.replaceChildren(...names.map(name => {
-    const label = element('label', 'provider-option');
-    const input = document.createElement('input');
-    input.type = 'checkbox';
-    input.checked = !preferences.providers || preferences.providers.includes(name);
-    input.addEventListener('change', () => {
-      preferences.providers = [...panel.querySelectorAll<HTMLInputElement>('input:checked')].map(item => item.value);
-      renderProviders();
-      void save().catch(settingsError);
-    });
-    input.value = name;
-    label.append(input, document.createTextNode(name));
-    return label;
-  }));
   byId('choices').replaceChildren(...themes.map(choice => {
     const tile = element('button','theme-choice');
     tile.type = 'button';
@@ -251,3 +237,5 @@ async function start() {
   window.setInterval(()=>void refreshUsage(),5*60_000);
 }
 void start();
+
+byId('settings').addEventListener('click',()=> { if (native) void invoke('open_settings').catch(settingsError); else showStyles(); });

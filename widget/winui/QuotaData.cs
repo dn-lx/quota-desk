@@ -6,7 +6,7 @@ namespace OrchestraQuota;
 
 internal sealed record Quota(string Label, string Kind, double Used, string Reset);
 internal sealed record Provider(string Name, string Status, Quota[] Windows);
-internal sealed record Position(double? x, double? y, bool topmost, string? style);
+internal sealed record Position(double? x, double? y, bool topmost, string? style, string? @interface = null, string[]? providers = null);
 
 internal static class QuotaData
 {
@@ -43,8 +43,8 @@ internal static class QuotaData
             var text = await output.ConfigureAwait(false);
             if (child.ExitCode != 0) throw new InvalidDataException("Quota reader failed");
             var providers = JsonSerializer.Deserialize<Provider[]>(text);
-            if (providers == null || providers.Length != Names.Length ||
-                providers.Where((provider, i) => provider == null || provider.Name != Names[i] || provider.Windows == null ||
+            if (providers == null || providers.Length > 15 ||
+                providers.Where((provider, i) => provider == null || string.IsNullOrWhiteSpace(provider.Name) || provider.Windows == null ||
                     provider.Windows.Any(q => q == null || !double.IsFinite(q.Used) || q.Used < 0 || q.Used > 100)).Any())
                 throw new InvalidDataException("Invalid quota reading");
             return providers;

@@ -46,6 +46,8 @@ namespace QuotaWidget
             public double? y { get; set; }
             public bool topmost { get; set; }
             public string style { get; set; }
+            public string @interface { get; set; }
+            public string[] providers { get; set; }
         }
 
         public sealed class Card
@@ -86,6 +88,10 @@ namespace QuotaWidget
 
             styleButton.Click += (sender, args) => OpenStyles();
             refreshButton.Click += (sender, args) => { var pending = Refresh(); };
+            Part<Button>("SettingsButton").Click += (sender, args) => {
+                var shell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+                Process.Start(new ProcessStartInfo(shell, "-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File \"" + Path.Combine(root, "Settings.ps1") + "\" -WidgetProcessId " + Process.GetCurrentProcess().Id + " -Interface wpf") { UseShellExecute = false, CreateNoWindow = true });
+            };
             Part<Button>("CloseButton").Click += (sender, args) => window.Close();
             pinButton.Click += (sender, args) => { window.Topmost = !window.Topmost; UpdatePin(); SavePrefs(); };
             Part<Border>("DragArea").MouseLeftButtonDown += (sender, args) =>
@@ -213,7 +219,8 @@ namespace QuotaWidget
             for (int i = 0; i < snapshot.Length; i++)
             {
                 var card = snapshot[i];
-                var hue = palette.Providers[i];
+                if (!preview && prefs.providers != null && !prefs.providers.Contains(card.Name)) continue;
+                var hue = palette.Providers[i % palette.Providers.Length];
                 var panel = new StackPanel();
                 var border = new Border
                 {
@@ -228,7 +235,7 @@ namespace QuotaWidget
                     Width = 17, Height = 17, CornerRadius = new CornerRadius(3),
                     Margin = new Thickness(0, 0, 6, 0),
                     Background = Brushes.DarkSlateGray,
-                    Child = new Image { Source = logos[i], Stretch = Stretch.Uniform }
+                    Child = new Image { Source = Array.IndexOf(Names, card.Name) < 0 ? null : logos[Array.IndexOf(Names, card.Name)], Stretch = Stretch.Uniform }
                 };
                 DockPanel.SetDock(logo, Dock.Left);
                 header.Children.Add(logo);
@@ -372,8 +379,8 @@ namespace QuotaWidget
 
         private static bool ValidRead(Card[] incoming)
         {
-            return incoming != null && incoming.Length == Names.Length && incoming.Select((card, i) =>
-                card != null && card.Name == Names[i] && card.Windows != null &&
+            return incoming != null && incoming.Length <= 15 && incoming.Select((card, i) =>
+                card != null && !string.IsNullOrEmpty(card.Name) && card.Windows != null &&
                 card.Windows.All(q => q != null && q.Used >= 0 && q.Used <= 100)).All(valid => valid);
         }
 

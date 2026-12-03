@@ -79,7 +79,7 @@ internal sealed class QuotaApp(string root, string? previews) : Application
 
 internal sealed class QuotaWindow
 {
-    private const double Width = 430;
+    private const double Width = 470;
     private readonly Window window = new() { Title = "Subscription usage" };
     private readonly StackPanel root = new() { Spacing = 8, Padding = new Thickness(12, 10, 12, 8) };
     private readonly CancellationTokenSource stop = new();
@@ -152,7 +152,7 @@ internal sealed class QuotaWindow
     private void Save()
     {
         if (previews == null)
-            QuotaData.Save(new(host.Position.X, host.Position.Y, pinned, theme.Name));
+            QuotaData.Save(new(host.Position.X, host.Position.Y, pinned, theme.Name, saved.@interface, saved.providers));
     }
 
     private void FitWindow()
@@ -182,7 +182,7 @@ internal sealed class QuotaWindow
         int count = providers.Sum(p => p.Windows.Length);
         double rowHeight = count == 0 ? 32 : Math.Clamp((work.Height / Scale - 234) / count, 24, 32);
         for (int i = 0; i < providers.Length; i++)
-            providerCards.Children.Add(ProviderCard(providers[i], i, rowHeight));
+            if (previews != null || saved.providers == null || saved.providers.Contains(providers[i].Name)) providerCards.Children.Add(ProviderCard(providers[i], i, rowHeight));
         root.Children.Add(providerCards);
         root.Children.Add(Footer());
         UpdateStatus();
@@ -257,10 +257,16 @@ internal sealed class QuotaWindow
             AutomationProperties.SetHelpText(pin, pinned ? "Enabled" : "Disabled");
             Save();
         };
+        var settings = Control(((char)0x2699).ToString(), "Settings", 32);
+        settings.Click += (_, _) => {
+            var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell/v1.0/powershell.exe")) { UseShellExecute = false, CreateNoWindow = true };
+            foreach (var arg in new[] { "-NoProfile", "-STA", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(widgetRoot,"Settings.ps1"), "-WidgetProcessId", Environment.ProcessId.ToString(), "-Interface", "winui" }) info.ArgumentList.Add(arg);
+            Process.Start(info);
+        };
         var close = Control(((char)0xD7).ToString(), "Close widget", 32);
         close.FontSize = 17;
         close.Click += (_, _) => window.Close();
-        foreach (var button in new[] {select, refresh, pin, close}) toolbar.Children.Add(button);
+        foreach (var button in new[] {select, refresh, pin, settings, close}) toolbar.Children.Add(button);
         Grid.SetColumn(toolbar, 2);
         grid.Children.Add(toolbar);
         return new Border { Child = grid, BorderBrush = Theme.Brush(theme.Border),
@@ -298,7 +304,7 @@ internal sealed class QuotaWindow
 
     private UIElement ProviderCard(Provider provider, int index, double rowHeight)
     {
-        string hue = theme.Providers[index];
+        string hue = theme.Providers[index % theme.Providers.Length];
         var panel = new StackPanel();
         var upper = new Grid { Height = 24, ColumnSpacing = 6 };
         upper.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -308,7 +314,7 @@ internal sealed class QuotaWindow
         {
             Width = 17, Height = 17, CornerRadius = new CornerRadius(3), VerticalAlignment = VerticalAlignment.Center,
             Background = Theme.Brush("253549"),
-            Child = new Image { Width = 15, Height = 15, Source = logos[index], Stretch = Stretch.Uniform }
+            Child = new Image { Width = 15, Height = 15, Source = Array.IndexOf(QuotaData.Names, provider.Name) < 0 ? null : logos[Array.IndexOf(QuotaData.Names, provider.Name)], Stretch = Stretch.Uniform }
         });
 
         var name = Text(provider.Name, hue, 14, true);

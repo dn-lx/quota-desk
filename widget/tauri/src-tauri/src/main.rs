@@ -81,11 +81,12 @@ fn load_preferences(state: State<'_, Widget>) -> Value {
 fn save_preferences(state: State<'_, Widget>, prefs: Value) -> Result<(), String> {
     let _guard = state.saving.lock().map_err(|_| "Settings busy")?;
     let safe = json!({
+        "interface": prefs.get("interface"),
         "x": prefs.get("x").and_then(Value::as_f64),
         "y": prefs.get("y").and_then(Value::as_f64),
         "topmost": prefs.get("topmost").and_then(Value::as_bool).unwrap_or(false),
         "style": prefs.get("style").and_then(Value::as_str).filter(|s| s.len() <= 32),
-        "providers": prefs.get("providers").and_then(Value::as_array).map(|p| p.iter().filter_map(Value::as_str).filter(|n| ["Codex / ChatGPT","Claude","Antigravity","GitHub Copilot"].contains(n)).collect::<Vec<_>>())
+        "providers": prefs.get("providers").and_then(Value::as_array).map(|p| p.iter().filter_map(Value::as_str).filter(|n| ["Codex / ChatGPT","Claude","Antigravity","GitHub Copilot","Cursor","Grok","Kimi","Z.ai","Alibaba","OpenCode Go","Minimax","DeepSeek","OpenRouter","ElevenLabs","Devin"].contains(n)).collect::<Vec<_>>())
     });
     fs::create_dir_all(state.preferences.parent().ok_or("Settings path missing")?).map_err(|_| "Cannot create settings folder")?;
     let temp = state.preferences.with_extension("tmp");
@@ -93,6 +94,14 @@ fn save_preferences(state: State<'_, Widget>, prefs: Value) -> Result<(), String
     fs::rename(temp, &state.preferences).map_err(|_| "Cannot save settings".into())
 }
 
+#[tauri::command]
+fn open_settings(state: State<'_, Widget>) -> Result<(), String> {
+    let shell = PathBuf::from(std::env::var_os("SystemRoot").ok_or("Windows path unavailable")?).join("System32/WindowsPowerShell/v1.0/powershell.exe");
+    Command::new(shell).args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File"])
+        .arg(state.root.join("Settings.ps1")).args(["-WidgetProcessId", &std::process::id().to_string(), "-Interface", "tauri"])
+        .creation_flags(0x0800_0000).spawn().map_err(|_| "Could not open settings".to_owned())?;
+    Ok(())
+}
 fn main() {
     let root = std::env::args_os().nth(1).map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."));
@@ -107,7 +116,7 @@ fn main() {
             }
         }))
         .manage(Widget { root, preferences, saving: Mutex::new(()) })
-        .invoke_handler(tauri::generate_handler![read_usage, load_preferences, save_preferences])
+        .invoke_handler(tauri::generate_handler![read_usage, load_preferences, save_preferences, open_settings])
         .run(tauri::generate_context!())
         .expect("Could not run the quota note");
 }
