@@ -1,8 +1,26 @@
+param([ValidateRange(1,300)][int]$MaxAgeSeconds = 20)
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+
+function Read-QuotaSnapshot($path, $key) {
+    try {
+        $snapshot = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+        if ($snapshot.Key -eq $key) { return $snapshot }
+    } catch {}
+}
+
+function Get-QuotaAge($snapshot) {
+    $stamp = if ($snapshot.AttemptedAt) { $snapshot.AttemptedAt } else { $snapshot.CheckedAt }
+    $attempt = [DateTimeOffset]::MinValue
+    if (![DateTimeOffset]::TryParse([string]$stamp, [ref]$attempt)) { return [double]::PositiveInfinity }
+    return ([DateTimeOffset]::UtcNow - $attempt).TotalSeconds
+}
+
 try {
     . "$PSScriptRoot/../scripts/lib/orchestra.ps1"
     . "$PSScriptRoot/quota.ps1"
-    Set-OrchestraPath
+    . "$PSScriptRoot/QuotaTools.ps1"
+    $tools = Get-QuotaDeskTools
     $catalog = Get-Content "$PSScriptRoot/providers.json" -Raw | ConvertFrom-Json
     $path = Join-Path $env:LOCALAPPDATA 'OrchestraWidget/position.json'
     if (Test-Path $path) {
@@ -18,12 +36,61 @@ try {
         } catch { }
     }
     if (!$script:Providers.Count) { [Console]::WriteLine('[]'); exit 0 }
-    $reading = Get-QuotaReading @($script:Providers.Keys)
-    if (!$reading -or !$reading.providers) { exit 1 }
-    $cards = @(ConvertTo-WidgetQuota $reading)
-    # Only send display data to the widget. Use a known encoding on the pipe.
-    [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-    ConvertTo-Json -InputObject $cards -Depth 5 -Compress
+    $folder = Split-Path -Parent $path
+    $cache = Join-Path $folder 'usage-snapshot.json'
+    $key = $script:Providers.Keys -join ','
+    $snapshot = Read-QuotaSnapshot $cache $key
+    if ((Get-QuotaAge $snapshot) -lt $MaxAgeSeconds) {
+        ConvertTo-Json -InputObject @($snapshot.Cards) -Depth 5 -Compress
+        exit 0
+    }
+
+    $mutex = [Threading.Mutex]::new($false, 'Local\QuotaDeskRead')
+    $locked = $false
+    try {
+        try { $locked = $mutex.WaitOne([TimeSpan]::FromSeconds(50)) }
+        catch [Threading.AbandonedMutexException] { $locked = $true }
+        if (!$locked) { exit 1 }
+        $snapshot = Read-QuotaSnapshot $cache $key
+        if ((Get-QuotaAge $snapshot) -ge $MaxAgeSeconds) {
+            if ((Test-Path -LiteralPath $bundledNode) -and (Test-Path -LiteralPath $bundledReader)) {
+                $reading = Get-QuotaReading @($script:Providers.Keys) $bundledNode $bundledReader
+            } else {
+                $reading = Get-QuotaReading @($script:Providers.Keys)
+            }
+            $hasReader = $tools.Reader -or ($key -eq 'agy' -and $tools.Antigravity)
+            $attemptedAt = [DateTimeOffset]::UtcNow.ToString('o')
+            $checkedAt = $attemptedAt
+            if ($reading -and $reading.providers) {
+                $cards = @(ConvertTo-WidgetQuota $reading)
+            } elseif ($snapshot -and $hasReader) {
+                $cards = @($snapshot.Cards)
+                $checkedAt = $snapshot.CheckedAt
+                foreach ($card in $cards) {
+                    if ($card.Status -eq 'Current') { $card.Status = 'Stale or unverified reading' }
+                }
+            } else {
+                $cards = @(ConvertTo-WidgetQuota $null)
+                foreach ($card in $cards) {
+                    if (!$tools.Reader -and ($card.Name -ne 'Antigravity' -or !$tools.Antigravity)) {
+                        $card.Status = 'Provider tool missing'
+                    }
+                }
+            }
+            $snapshot = @{ Key = $key; CheckedAt = $checkedAt; AttemptedAt = $attemptedAt; Cards = $cards }
+            $null = New-Item -ItemType Directory -Force $folder
+            $temp = Join-Path $folder ('usage-{0}.tmp' -f [Guid]::NewGuid())
+            try {
+                [IO.File]::WriteAllText($temp, ($snapshot | ConvertTo-Json -Depth 7 -Compress))
+                if (Test-Path -LiteralPath $cache) { [IO.File]::Replace($temp, $cache, [NullString]::Value) }
+                else { [IO.File]::Move($temp, $cache) }
+            } finally { Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue }
+        }
+        ConvertTo-Json -InputObject @($snapshot.Cards) -Depth 5 -Compress
+    } finally {
+        if ($locked) { $mutex.ReleaseMutex() }
+        $mutex.Dispose()
+    }
 } catch {
     exit 1
 }

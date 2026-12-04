@@ -5,7 +5,7 @@ import openai from '../../logos/openai.png';
 import claude from '../../logos/claude-color.png';
 import antigravity from '../../logos/antigravity-color.png';
 import copilot from '../../logos/githubcopilot.png';
-import { emblem, setTokens, themes, type Theme } from './themes';
+import { emblem, scene, setTokens, themes, type Theme } from './themes';
 import './style.css';
 
 type Quota = { Label: string; Kind: string; Used: number; Reset: string };
@@ -25,6 +25,8 @@ const pin = byId<HTMLButtonElement>('pin');
 const close = byId<HTMLButtonElement>('close');
 
 const icons = {
+  style:'<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="3.5"/><rect x="4" y="13" width="7" height="7" rx="3.5"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+  settings:'<path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   refresh:'<path d="M20 6v5h-5m5 0A8 8 0 1 0 19 17"/>',
   pin:'<path d="m9 4 6 0-1 6 4 4H6l4-4zm3 10v6"/>',
   close:'<path d="m6 6 12 12M18 6 6 18"/>'
@@ -32,10 +34,11 @@ const icons = {
 function icon(name: keyof typeof icons) {
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + icons[name] + '</svg>';
 }
-for (const [button, name] of [[refresh,'refresh'],[pin,'pin'],[close,'close'],[byId('dismiss'),'close']] as const) {
+for (const [button, name] of [[byId('settings'),'settings'],[refresh,'refresh'],[pin,'pin'],[close,'close'],[byId('dismiss'),'close']] as const) {
   button.innerHTML = icon(name);
   button.title = button.getAttribute('aria-label') ?? '';
 }
+styles.insertAdjacentHTML('afterbegin',icon('style'));
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', value = '') {
   const node = document.createElement(tag);
@@ -62,6 +65,7 @@ function applyStyle(next: Theme) {
   setTokens(document.documentElement, theme);
   byId('style-name').textContent = theme.name;
   byId('emblem').innerHTML = emblem(theme.slug);
+  byId('scene').innerHTML = scene(theme.slug);
   renderProviders();
 }
 
@@ -76,10 +80,45 @@ function peakDial(windows: Quota[]) {
   return dial;
 }
 
+function gauge(used: number) {
+  const meter = element('span','meter');
+  meter.setAttribute('aria-hidden','true');
+  meter.style.setProperty('--read',used+'%');
+  meter.style.setProperty('--meter',used>=80?'var(--warn)':'var(--provider)');
+  meter.append(element('span','fill'));
+  return meter;
+}
+
+// A half-scale note that shares the live theme materials; the values are illustrative.
+function miniature(choice: Theme) {
+  const mini = element('span','mini');
+  mini.setAttribute('aria-hidden','true');
+  setTokens(mini,choice);
+  mini.style.setProperty('--provider','#'+choice.providers.split(' ')[0]);
+  const head = element('span','mini-head');
+  const mark = element('span','mark');
+  mark.innerHTML = emblem(choice.slug);
+  head.append(mark,element('span','mini-title','Quota Desk'));
+  const tools = element('span','mini-tools');
+  tools.append(...Array.from({length:4},()=>element('i')));
+  const card = element('span','mini-card card');
+  const title = element('span','mini-card-head');
+  title.append(element('i'),element('b'));
+  card.append(title,...([[64,''],[38,'dashed'],[88,'']] as const).map(([used,kind])=>{
+    const row = element('span','mini-row');
+    const meter = gauge(used);
+    if (kind) meter.classList.add(kind);
+    row.append(element('i'),meter,element('b'));
+    return row;
+  }));
+  mini.append(head,tools,card);
+  return mini;
+}
+
 function renderProviders() {
   const palette = theme.providers.split(' ');
   list.replaceChildren(...providers.map((provider, i) => {
-    const card = element('section','provider');
+    const card = element('section','provider card');
     card.style.setProperty('--provider','#'+palette[i % palette.length]);
     const heading = element('h2','',provider.Name);
     const logo = new Image(17,17);
@@ -96,11 +135,7 @@ function renderProviders() {
       const row = element('div','quota'+(q.Kind==='weekly'?' weekly':'')+(q.Used>=80?' warn':''));
       const label = element('span','quota-name',q.Label.replace('Claude and GPT','Claude + GPT'));
       const usage = element('div','usage');
-      const meter = element('div','meter');
-      meter.setAttribute('aria-hidden','true');
-      meter.style.setProperty('--read',q.Used+'%');
-      meter.style.setProperty('--meter',q.Used>=80?'var(--warn)':'var(--provider)');
-      meter.append(element('div','fill'));
+      const meter = gauge(q.Used);
       const value = element('strong','',new Intl.NumberFormat(undefined,{maximumFractionDigits:1}).format(q.Used)+'%');
       value.setAttribute('aria-label',value.textContent+' used');
       usage.append(meter,value);
@@ -115,6 +150,7 @@ function renderProviders() {
 
 function tell(text: string, error = false) {
   byId('status').textContent = text;
+  byId('status').classList.toggle('error',error);
   byId('legend').hidden = error;
 }
 function clock(time: Date) {
@@ -130,6 +166,7 @@ async function refreshUsage() {
   if (busy) return;
   busy = true;
   refresh.disabled = true;
+  refresh.setAttribute('aria-busy','true');
   tell('Refreshing usage...');
   try {
     const reading: unknown = native ? await invoke('read_usage') : fixture;
@@ -142,6 +179,7 @@ async function refreshUsage() {
     tell(lastRead ? 'Refresh failed. Showing reading from '+clock(lastRead) : 'Refresh failed. Check quota setup.',true);
   } finally {
     refresh.disabled = false;
+    refresh.removeAttribute('aria-busy');
     busy = false;
   }
 }
@@ -151,10 +189,7 @@ function showStyles() {
     const tile = element('button','theme-choice');
     tile.type = 'button';
     tile.setAttribute('aria-pressed',String(theme===choice));
-    setTokens(tile,choice);
-    const mark = element('span','tile-mark');
-    mark.innerHTML = emblem(choice.slug);
-    tile.append(mark,element('span','',choice.name));
+    tile.append(miniature(choice),element('span','theme-name',choice.name));
     if (theme===choice) tile.append(element('small','','On'));
     tile.addEventListener('click',() => {
       applyStyle(choice);
@@ -192,6 +227,8 @@ async function fit() {
   if (!native) return;
   const monitor = await currentMonitor();
   const maxHeight = monitor ? Math.floor(monitor.workArea.size.height/monitor.scaleFactor) : 900;
+  // Density follows the screen, not the window: the window is itself sized from the note.
+  note.classList.toggle('compact',maxHeight < 590);
   const height = Math.min(maxHeight,Math.ceil(note.getBoundingClientRect().height));
   if (height === adjusted) return;
   adjusted = height;

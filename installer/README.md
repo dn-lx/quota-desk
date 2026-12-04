@@ -1,0 +1,17 @@
+# Build the Windows installer
+
+Use an x64 Windows build machine with the dependencies in the [developer setup guide](../README.md#setup-for-developers), [NSIS](https://nsis.sourceforge.io/Download), an official Windows x64 Node.js distribution with its license, and the [Microsoft WebView2 Evergreen bootstrapper](https://developer.microsoft.com/microsoft-edge/webview2/).
+
+Publish Tauri and WinUI, then run the installer builder with Windows PowerShell.
+
+```powershell
+./widget/Publish-Tauri.ps1
+./widget/Publish-WinUI.ps1
+./installer/Build-Installer.ps1 -MakeNsis C:/tools/NSIS/makensis.exe `
+  -WebViewBootstrapper C:/tools/MicrosoftEdgeWebview2Setup.exe `
+  -NodeDistribution C:/tools/node-win-x64
+```
+
+The builder creates `QuotaDesk-0.2.0-x64-Setup.exe` and its SHA-256 checksum under `.orchestra/release`. Use `-Sign` with SignTool and a suitable signing certificate. The per-user installer uses the existing WebView2 runtime or starts Microsoft's bootstrapper. It includes WinUI's runtime and a pinned quota-axi package with the Node.js runtime and their notices.
+
+Use `-TestIdentity` for install, upgrade, and uninstall checks alongside an existing copy. The separate setup identity keeps desktop entries and program files separate. Run account and first-launch checks in a fresh Windows profile. The app keeps preferences under `%LOCALAPPDATA%/OrchestraWidget` across upgrades and uninstall.

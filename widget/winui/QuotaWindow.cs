@@ -201,7 +201,7 @@ internal sealed class QuotaWindow
 
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2,
             Background = Theme.Brush(theme.Canvas) };
-        var title = Text("Quota Desk", theme.HeaderInk, theme.Face == "Georgia" ? 17 : 20, true);
+        var title = Text("Quota Desk", theme.HeaderInk, theme.Face == "Georgia" ? 22 : 24, true);
         title.FontFamily = new FontFamily(theme.Face);
         text.Children.Add(title);
         text.Children.Add(Text(theme.Name.ToUpperInvariant(), theme.Accent, 10, true));
@@ -209,7 +209,7 @@ internal sealed class QuotaWindow
         MakeDraggable(text);
         grid.Children.Add(text);
 
-        var toolbar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5,
+        var toolbar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4,
             VerticalAlignment = VerticalAlignment.Center };
         var select = Control("Style " + (char)0x25BE, "Choose widget style", 52);
         var picker = new Flyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Bottom };
@@ -222,7 +222,7 @@ internal sealed class QuotaWindow
         {
             var choice = Theme.All[i];
             var tile = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            tile.Children.Add(new Viewbox { Width = 32, Height = 32, Child = ThemeArtwork.Tile(choice) });
+            tile.Children.Add(ThemeArtwork.Preview(choice));
             tile.Children.Add(Text(choice.Name, choice.HeaderInk, 12, true));
             var item = new Button
             {
@@ -317,7 +317,7 @@ internal sealed class QuotaWindow
             Child = new Image { Width = 15, Height = 15, Source = Array.IndexOf(QuotaData.Names, provider.Name) < 0 ? null : logos[Array.IndexOf(QuotaData.Names, provider.Name)], Stretch = Stretch.Uniform }
         });
 
-        var name = Text(provider.Name, hue, 14, true);
+        var name = Text(provider.Name, hue, 15, true);
         name.FontFamily = new FontFamily(theme.Face);
         Grid.SetColumn(name, 1);
         upper.Children.Add(name);
@@ -333,7 +333,7 @@ internal sealed class QuotaWindow
         {
             CornerRadius = new CornerRadius(theme.Radius), Background = Theme.Brush(theme.Card),
             BorderBrush = Theme.Brush(theme.Border), BorderThickness = new Thickness(1),
-            Padding = new Thickness(9, 3, 9, 4), Child = panel
+            Padding = new Thickness(11, 3, 11, 4), Child = panel
         };
     }
 
@@ -351,7 +351,7 @@ internal sealed class QuotaWindow
         Grid.SetColumn(used, 1);
         grid.Children.Add(used);
 
-        var bar = new Canvas { Height = theme.Artwork == "brick" ? 6 : 4, VerticalAlignment = VerticalAlignment.Center };
+        var bar = new Canvas { Height = theme.Artwork is "brick" or "glass" or "cartoon" ? 6 : 4, VerticalAlignment = VerticalAlignment.Center };
         bar.SizeChanged += (_, args) => PaintGauge(bar, quota, meterColor, args.NewSize.Width);
         Grid.SetRow(bar, 1);
         grid.Children.Add(bar);
@@ -510,7 +510,7 @@ internal sealed class QuotaWindow
             await Task.Delay(350);
             await SaveVisualAsync((UIElement)picker.Content, Path.Combine(folder, "Style gallery.png"));
             picker.Hide();
-            File.WriteAllText(Path.Combine(folder, "passed.txt"), "10 styles, four providers, eleven visible quota rows.");
+            File.WriteAllText(Path.Combine(folder, "passed.txt"), $"{Theme.All.Length} styles, four providers, eleven visible quota rows.");
         }
         catch (Exception ex) { Program.ReportFailure(ex); Environment.ExitCode = 1; }
         finally { window.Close(); }

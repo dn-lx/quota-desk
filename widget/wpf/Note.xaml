@@ -54,15 +54,15 @@
         </Grid.ColumnDefinitions>
         <Border x:Name="DragArea" Background="Transparent" Cursor="SizeAll" Padding="2,1,0,2">
           <StackPanel>
-            <TextBlock x:Name="Heading" Text="Quota Desk" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"/>
+            <TextBlock x:Name="Heading" Text="Quota Desk" FontSize="25" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"/>
             <TextBlock x:Name="StyleLabel" FontSize="10" Foreground="{DynamicResource Accent}" Margin="1,1,0,0"/>
           </StackPanel>
         </Border>
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-          <Button x:Name="StyleButton" Content="Style &#9662;" Style="{StaticResource ToolbarButton}" AutomationProperties.Name="Select widget style"/>
+          <Button x:Name="StyleButton" Content="Style &#9662;" Style="{StaticResource ToolbarButton}" AutomationProperties.Name="Select widget style" ToolTip="Select widget style"/>
           <Button x:Name="RefreshButton" Content="Refresh" Style="{StaticResource ToolbarButton}" ToolTip="Check usage now"/>
           <Button x:Name="PinButton" Content="On top" Style="{StaticResource ToolbarButton}" AutomationProperties.Name="Keep on top"/>
-          <Button x:Name="SettingsButton" Content="&#9881;" Width="32" Padding="0" Style="{StaticResource ToolbarButton}" AutomationProperties.Name="Settings"/>
+          <Button x:Name="SettingsButton" Content="&#9881;" Width="32" Padding="0" Style="{StaticResource ToolbarButton}" AutomationProperties.Name="Settings" ToolTip="Settings"/>
           <Button x:Name="CloseButton" Content="&#215;" Width="32" Padding="0" FontSize="18" Style="{StaticResource ToolbarButton}"
                   AutomationProperties.Name="Close widget" ToolTip="Close widget"/>
         </StackPanel>

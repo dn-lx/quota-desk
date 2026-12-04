@@ -16,7 +16,9 @@ internal static class ShortcutLauncher
         try
         {
             string locationFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "widget-path.txt");
-            string script = File.ReadAllText(locationFile).TrimEnd('\r', '\n');
+            string script = File.Exists(locationFile)
+                ? File.ReadAllText(locationFile).TrimEnd('\r', '\n')
+                : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "widget", "Launch.ps1");
             if (!File.Exists(script))
                 throw new FileNotFoundException("Quota Desk moved. Run Install-Shortcuts.ps1 from its new folder.");
 

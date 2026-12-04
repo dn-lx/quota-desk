@@ -2,15 +2,18 @@ param(
     [int]$WidgetProcessId,
     [ValidateSet('tauri','winui','wpf')][string]$Interface = 'tauri',
     [switch]$SmokeTest,
+    [switch]$FirstRun,
     [string]$PreviewDirectory
 )
 
 $ErrorActionPreference = 'Stop'
 $activeInterface = $Interface
 . "$PSScriptRoot/Launch.ps1" -DefineOnly
+. "$PSScriptRoot/QuotaTools.ps1"
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
 
 $statePath = Join-Path $env:LOCALAPPDATA 'OrchestraWidget/position.json'
+$viewPath = Join-Path (Split-Path -Parent $statePath) 'view-options.json'
 $catalog = Get-Content -LiteralPath "$PSScriptRoot/providers.json" -Raw | ConvertFrom-Json
 $providerNames = @($catalog.PSObject.Properties.Name)
 $logos = [ordered]@{
@@ -27,16 +30,16 @@ function Read-Preferences {
     return [pscustomobject]@{}
 }
 
-function Write-Preferences($prefs) {
-    $folder = Split-Path -Parent $statePath
+function Write-Preferences($prefs, $target = $statePath) {
+    $folder = Split-Path -Parent $target
     $null = New-Item -ItemType Directory -Force $folder
     $pending = Join-Path $folder ("prefs-{0}.tmp" -f [Guid]::NewGuid())
     try {
         [IO.File]::WriteAllText($pending, ($prefs | ConvertTo-Json -Depth 20))
-        if ([IO.File]::Exists($statePath)) {
-            [IO.File]::Replace($pending, $statePath, [NullString]::Value)
+        if ([IO.File]::Exists($target)) {
+            [IO.File]::Replace($pending, $target, [NullString]::Value)
         } else {
-            [IO.File]::Move($pending, $statePath)
+            [IO.File]::Move($pending, $target)
         }
     } finally {
         if (Test-Path -LiteralPath $pending) { Remove-Item -LiteralPath $pending }
@@ -69,6 +72,7 @@ $unknownProviders = @($initialProviders | Where-Object { $_ -notin $providerName
 
 $stream = [IO.File]::OpenRead((Join-Path $PSScriptRoot 'Settings.xaml'))
 try { $window = [Windows.Markup.XamlReader]::Load($stream) } finally { $stream.Dispose() }
+if ($FirstRun) { $window.Title = 'Set up Quota Desk' }
 if ([Windows.SystemParameters]::HighContrast) {
     $colors = @{
         Canvas = [Windows.SystemColors]::WindowBrush
@@ -82,6 +86,17 @@ if ([Windows.SystemParameters]::HighContrast) {
         Warning = [Windows.SystemColors]::WindowTextBrush
     }
     foreach ($name in $colors.Keys) { $window.Resources[$name] = $colors[$name] }
+} elseif ($initialPrefs.style) {
+    $palette = Get-Content -LiteralPath "$PSScriptRoot/themes.json" -Raw | ConvertFrom-Json
+    $theme = $palette | Where-Object name -eq $initialPrefs.style | Select-Object -First 1
+    if ($theme) {
+        $color = [Windows.Media.ColorConverter]::ConvertFromString('#' + ($theme.colors -split ' ')[6])
+        $tint = [Windows.Media.Color]::FromRgb(
+            [byte]([int]$color.R + (255 - [int]$color.R) * .5),
+            [byte]([int]$color.G + (255 - [int]$color.G) * .5),
+            [byte]([int]$color.B + (255 - [int]$color.B) * .5))
+        $window.Resources['Accent'] = [Windows.Media.SolidColorBrush]::new($tint)
+    }
 }
 $window.Height = [Math]::Min($window.Height, [Windows.SystemParameters]::WorkArea.Height - 16)
 $window.Width = [Math]::Min($window.Width, [Windows.SystemParameters]::WorkArea.Width - 16)
@@ -93,9 +108,24 @@ $cancel = $window.FindName('Cancel')
 $status = $window.FindName('Status')
 $count = $window.FindName('ProviderCount')
 $editions = $window.FindName('Editions')
+$mini = $window.FindName('ShowMini')
+$tray = $window.FindName('ShowTray')
+$initialViews = $null
+if (!$SmokeTest) {
+    try { $initialViews = Get-Content -LiteralPath $viewPath -Raw | ConvertFrom-Json } catch {}
+}
+$mini.IsChecked = [bool]$initialViews.mini
+$tray.IsChecked = [bool]$initialViews.tray
+$window.FindName('ProviderGuide').Add_Click({
+    Start-Process 'https://github.com/kunchenguid/quota-axi#readme'
+})
+if ($FirstRun) {
+    $window.FindName('SettingsTabs').SelectedIndex = 1
+    $save.Content = '_Start Quota Desk'
+}
 
 $choices = @(
-    @{ Id = 'tauri'; Name = 'Tauri'; Detail = 'TypeScript and CSS. The widest choice of themes.'; Build = 'Publish-Tauri.ps1' }
+    @{ Id = 'tauri'; Name = 'Tauri'; Detail = 'TypeScript and CSS, rendered with WebView2.'; Build = 'Publish-Tauri.ps1' }
     @{ Id = 'winui'; Name = 'WinUI 3'; Detail = 'C# and Fluent controls for Windows.'; Build = 'Publish-WinUI.ps1' }
     @{ Id = 'wpf'; Name = 'WPF'; Detail = 'C# and the classic Windows desktop layout.' }
 )
@@ -135,6 +165,8 @@ foreach ($choice in $choices) {
 $core = $window.FindName('CoreProviders')
 $other = $window.FindName('OtherProviders')
 $checks = [ordered]@{}
+$connectionLabels = @{}
+$readerTools = if (!$SmokeTest) { Get-QuotaDeskTools }
 foreach ($name in $providerNames) {
     $check = [Windows.Controls.CheckBox]::new()
     $check.Style = $window.FindResource('Provider')
@@ -153,10 +185,40 @@ foreach ($name in $providerNames) {
     $provider = New-Text $name 13 'Normal'
     $provider.TextTrimming = 'CharacterEllipsis'
     $provider.VerticalAlignment = 'Center'
-    $null = $row.Children.Add($provider)
+    if ($FirstRun -and $logos.Contains($name)) {
+        $description = New-Text 'Checking connection' 11 'Normal'
+        $description.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, 'Muted')
+        $connectionLabels[$name] = $description
+        $labels = [Windows.Controls.StackPanel]::new()
+        $null = $labels.Children.Add($provider)
+        $null = $labels.Children.Add($description)
+        $null = $row.Children.Add($labels)
+    } else {
+        $null = $row.Children.Add($provider)
+    }
     $check.Content = $row
     $checks[$name] = $check
     $null = $panel.Children.Add($check)
+}
+
+function Update-Connections {
+    $snapshot = $null
+    try {
+        $snapshotPath = Join-Path (Split-Path -Parent $statePath) 'usage-snapshot.json'
+        $snapshot = Get-Content -LiteralPath $snapshotPath -Raw | ConvertFrom-Json
+    } catch {}
+    foreach ($name in $checks.Keys) {
+        $reading = $snapshot.Cards | Where-Object Name -eq $name | Select-Object -First 1
+        $message = if (!$readerTools.Reader -and ($name -ne 'Antigravity' -or !$readerTools.Antigravity)) {
+            'Provider tool missing. See the setup guide.'
+        } elseif ($reading.Status -match 'sign in') {
+            'Sign-in needed. Open the provider client.'
+        } elseif ($reading.Status -eq 'Current') {
+            'Ready'
+        } elseif ($reading.Status) { $reading.Status } else { 'Connect your account in the provider client.' }
+        $checks[$name].ToolTip = $message
+        if ($connectionLabels.ContainsKey($name)) { $connectionLabels[$name].Text = $message }
+    }
 }
 
 function Get-SelectedInterface {
@@ -176,7 +238,8 @@ function Update-Selection {
     $count.Text = "$($chosen.Count) selected"
     $original = @($providerNames | Where-Object { $_ -in $initialProviders })
     $selectionChanged = ($chosen -join [char]0) -cne ($original -join [char]0)
-    $save.IsEnabled = [bool](Get-SelectedInterface) -and ($selectionChanged -or (Get-SelectedInterface) -ne $activeInterface)
+    $viewsChanged = ($mini.IsChecked -ne [bool]$initialViews.mini) -or ($tray.IsChecked -ne [bool]$initialViews.tray)
+    $save.IsEnabled = [bool](Get-SelectedInterface) -and ($FirstRun -or $selectionChanged -or $viewsChanged -or (Get-SelectedInterface) -ne $activeInterface)
     $status.Text = if ($chosen.Count -eq 0) { 'Choose a provider to show usage on the widget.' } else { '' }
 }
 
@@ -184,6 +247,10 @@ foreach ($radio in $radios.Values) { $radio.Add_Checked({ Update-Selection }) }
 foreach ($check in $checks.Values) {
     $check.Add_Checked({ Update-Selection })
     $check.Add_Unchecked({ Update-Selection })
+}
+foreach ($toggle in @($mini, $tray)) {
+    $toggle.Add_Checked({ Update-Selection })
+    $toggle.Add_Unchecked({ Update-Selection })
 }
 Update-Selection
 if ($SmokeTest) {
@@ -213,7 +280,7 @@ if ($SmokeTest) {
         $view = $window.Content
         $width = [int]$window.Width
         $height = [int]$window.Height - 36
-        foreach ($index in 0..1) {
+        foreach ($index in 0..2) {
             $tabs.SelectedIndex = $index
             $view.Measure([Windows.Size]::new($width, $height))
             $view.Arrange([Windows.Rect]::new(0,0,$width,$height))
@@ -222,12 +289,20 @@ if ($SmokeTest) {
             $bitmap.Render($view)
             $png = [Windows.Media.Imaging.PngBitmapEncoder]::new()
             $png.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bitmap))
-            $file = [IO.File]::Create((Join-Path $output @('Appearance.png','Providers.png')[$index]))
+            $file = [IO.File]::Create((Join-Path $output @('Appearance.png','Providers.png','Desktop.png')[$index]))
             try { $png.Save($file) } finally { $file.Dispose() }
         }
     }
     Write-Output 'Quota Desk Settings loaded, selection changes worked, and existing preferences were preserved.'
     return
+}
+Update-Connections
+$connectionTimer = [Windows.Threading.DispatcherTimer]::new()
+$connectionTimer.Interval = [TimeSpan]::FromSeconds(3)
+$connectionTimer.Add_Tick({ Update-Connections })
+if ($FirstRun) {
+    $shell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell/v1.0/powershell.exe'
+    Start-Process $shell -ArgumentList ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}"' -f "$PSScriptRoot/read.ps1") -WindowStyle Hidden
 }
 
 Add-Type -TypeDefinition @'
@@ -301,6 +376,7 @@ $save.Add_Click({
         # Closing the widget saves its latest position and theme.
         $enabled = @(Get-SelectedProviders) + $unknownProviders
         Save-Selection $selected $enabled
+        Write-Preferences @{ mini = [bool]$mini.IsChecked; tray = [bool]$tray.IsChecked } $viewPath
         & "$PSScriptRoot/Launch.ps1" -Interface $selected
         $window.Close()
     } catch {
@@ -315,8 +391,9 @@ $mutex = [Threading.Mutex]::new($false, 'Local\QuotaDeskSettings')
 $lockTaken = $false
 try {
     try { $lockTaken = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $lockTaken = $true }
-    if ($lockTaken) { $null = $window.ShowDialog() }
+    if ($lockTaken) { $connectionTimer.Start(); $null = $window.ShowDialog() }
 } finally {
+    $connectionTimer.Stop()
     if ($lockTaken) { $mutex.ReleaseMutex() }
     $mutex.Dispose()
 }

@@ -1,7 +1,7 @@
-param([string]$OutputDirectory = (Join-Path $PSScriptRoot '../.orchestra/winui-previews'))
+param([string]$OutputDirectory = (Join-Path $PSScriptRoot '../.orchestra/winui-previews'), [string]$Executable)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/Launch.ps1" -DefineOnly
-$app = Get-QuotaDeskInterfacePath winui
+$app = if ($Executable) { (Resolve-Path -LiteralPath $Executable).Path } else { Get-QuotaDeskInterfacePath winui }
 if (!$app) { throw 'Build Quota Desk for WinUI using Publish-WinUI.ps1 before running this check.' }
 $folder = (New-Item -ItemType Directory -Force $OutputDirectory).FullName
 $report = Join-Path $folder 'passed.txt'

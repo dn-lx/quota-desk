@@ -32,15 +32,19 @@ function Set-OrchestraPath {
   $env:Path = ((@($dirs | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique) + @($env:Path)) -join ';')
 }
 
-function Get-QuotaReading([string[]]$Providers) {
+function Get-QuotaReading([string[]]$Providers, [string]$NodeExecutable, [string]$ReaderScript) {
   # One quota-axi call for the given providers, plus direct `agy -p /quota` merge when querying agy live.
   # Returns the parsed JSON, or $null if both fail.
   $ErrorActionPreference = 'Continue'   # see Test-PlanPreflight
   $parsed = $null
   $cmd = Get-Command 'quota-axi' -ErrorAction SilentlyContinue | Select-Object -First 1
-  if ($cmd) {
+  if ($cmd -or ($NodeExecutable -and $ReaderScript)) {
     try {
-      $text = & $cmd.Source --provider ($Providers -join ',') --allow-keychain-prompt --json 2>$null | Out-String
+      $text = if ($NodeExecutable -and $ReaderScript) {
+        & $NodeExecutable $ReaderScript --provider ($Providers -join ',') --json 2>$null | Out-String
+      } else {
+        & $cmd.Source --provider ($Providers -join ',') --json 2>$null | Out-String
+      }
       if ($text.Trim()) { $parsed = ($text | ConvertFrom-Json -ErrorAction Stop) }
     } catch { $parsed = $null }
   }

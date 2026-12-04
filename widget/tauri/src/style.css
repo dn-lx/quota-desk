@@ -133,3 +133,55 @@ dialog::backdrop{background:#071019b0}
 #provider-settings{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
 .provider-option{display:flex;align-items:center;gap:6px;font-size:12px}
 dialog h3{margin:8px 0;font-size:12px}
+/* Keep the dashboard and the miniature style previews on the same visual scale. */
+.masthead{gap:6px;padding:3px 0 11px}
+#drag{position:relative;isolation:isolate;min-width:0}
+#drag h1{font-size:clamp(20px,5.6vw,24px);font-weight:720;letter-spacing:-.035em;white-space:nowrap}
+#style-name{letter-spacing:.04em}
+#scene{position:absolute;inset:-9px -24px -8px 40px;z-index:-1;overflow:hidden;color:var(--accent);opacity:.11;pointer-events:none}
+#scene svg{width:100%;height:100%;object-fit:cover}
+#styles svg{width:13px;height:13px;margin-right:4px;vertical-align:-2px}
+.provider{background:linear-gradient(125deg,color-mix(in srgb,var(--card),var(--provider) 5%),var(--card) 50%)}
+.provider header{margin-bottom:3px}
+.provider header h2{letter-spacing:.005em}
+.quota{padding:2px 0;grid-template-columns:minmax(0,1fr) 108px;grid-template-rows:14px 11px}
+.quota-name{grid-area:1 / 1;line-height:14px}
+.quota .usage{display:contents}
+.quota .usage strong{grid-area:1 / 2;text-align:right;line-height:14px}
+.quota .usage .meter{grid-area:2 / 1}
+.quota .reset{grid-area:2 / 2;text-align:right;line-height:11px}
+.meter,.fill{display:block}
+.usage strong{font-weight:720}
+#status.error{color:var(--warn)}
+.theme-choice{min-height:44px}
+.theme-choice .mini{flex:0 0 66px;display:grid;grid-template-columns:1fr auto;gap:3px;padding:3px;border:1px solid var(--edge);
+  border-radius:5px;background:var(--surface);color:var(--header-ink);pointer-events:none}
+.mini-head,.mini-tools,.mini-card-head,.mini-row{display:flex;align-items:center;gap:2px;min-width:0}
+.mini-head .mark{display:block;color:var(--accent);width:9px;height:9px}
+.mini-head .mark svg{display:block;width:100%;height:100%}
+.mini-title{font:650 4.5px/1 var(--display);white-space:nowrap}
+.mini-tools i{width:3px;height:4px;border:1px solid var(--edge);border-radius:1px}
+.mini .mini-card{grid-column:span 2;display:grid;gap:2px;padding:2px;background:var(--card);
+  border:1px solid var(--edge);border-radius:2px}
+.mini-card-head i{width:3px;height:3px;border-radius:50%;background:var(--accent)}
+.mini-card-head b{width:17px;height:2px;background:var(--provider)}
+.mini-row i,.mini-row b{height:1px;background:var(--muted)}
+.mini-row i{width:10px}
+.mini-row b{width:5px}
+.mini-row .meter{height:2px;flex:1}
+.theme-name{flex:1;min-width:0}
+#note.compact{padding:7px 9px}
+#note.compact .provider{padding-top:4px;padding-bottom:3px}
+#note.compact .quota{padding:1px 0;min-height:24px;grid-template-rows:13px 10px}
+#note.compact #providers{gap:5px;margin:6px 0}
+@media(max-width:389px){
+  #drag h1{font-size:19px}
+  #styles svg{display:none}
+  #note .quota{grid-template-columns:minmax(0,1fr) 90px;grid-template-rows:13px 10px;padding:1px 0}
+  .theme-choice .mini{flex-basis:50px}
+}
+@media(max-height:500px){
+  .theme-choice{min-height:36px;padding:2px 4px}
+  .theme-choice .mini{gap:2px;padding:2px}
+  .mini .mini-card{gap:1px;padding:1px}
+}

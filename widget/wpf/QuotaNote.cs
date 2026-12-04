@@ -167,7 +167,18 @@ namespace QuotaWidget
             var menu = new ContextMenu { PlacementTarget = styleButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
             foreach (var choice in Palette.All)
             {
-                var item = new MenuItem { Header = choice.Name, IsCheckable = true, IsChecked = choice == palette };
+                var sample = new StackPanel { Orientation = Orientation.Horizontal };
+                var chart = new StackPanel { Margin = new Thickness(4) };
+                chart.Children.Add(new Border { Width = 12, Height = 3, Background = choice.Accent, HorizontalAlignment = HorizontalAlignment.Left });
+                chart.Children.Add(new Gauge(choice.Track, choice.Providers[0], 65, false, choice.Ornament) { Width = 32, Height = 3, Margin = new Thickness(0,3,0,2) });
+                chart.Children.Add(new Gauge(choice.Track, choice.Providers[1], 48, true, choice.Ornament) { Width = 32, Height = 3 });
+                sample.Children.Add(new Border { Background = choice.Card, BorderBrush = choice.Track, BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(Math.Min(choice.Radius, 5)), Child = chart });
+                var label = Label(choice.Name, 12, SystemColors.MenuTextBrush);
+                label.Margin = new Thickness(7,0,0,0);
+                sample.Children.Add(label);
+                var item = new MenuItem { Header = sample, IsCheckable = true, IsChecked = choice == palette };
+                System.Windows.Automation.AutomationProperties.SetName(item, choice.Name);
                 item.Click += (sender, args) => { SelectStyle(choice); SavePrefs(); };
                 menu.Items.Add(item);
             }
@@ -225,8 +236,8 @@ namespace QuotaWidget
                 var border = new Border
                 {
                     Background = palette.Card, CornerRadius = new CornerRadius(palette.Radius),
-                    BorderBrush = palette.Ornament == "outline" || palette.Ornament == "antique" ? palette.Track : palette.Card,
-                    BorderThickness = new Thickness(1), Padding = new Thickness(9, 4, 9, 4),
+                    BorderBrush = palette.Track,
+                    BorderThickness = new Thickness(1), Padding = new Thickness(11, 4, 11, 4),
                     Margin = new Thickness(0, 0, 0, 6), Child = panel
                 };
                 var header = new DockPanel { Height = 23 };
@@ -246,13 +257,13 @@ namespace QuotaWidget
                     DockPanel.SetDock(badge, Dock.Right);
                     header.Children.Add(badge);
                 }
-                else if (palette.Ornament == "stars" || palette.Ornament == "antique" || palette.Ornament == "neon")
+                else if (palette.Ornament != "plain" && palette.Ornament != "outline")
                 {
                     var emblem = new Ornament(palette.Accent, palette.Ornament) { Width = 43, Height = 15, Opacity = .8 };
                     DockPanel.SetDock(emblem, Dock.Right);
                     header.Children.Add(emblem);
                 }
-                var title = Label(card.Name, 14, hue);
+                var title = Label(card.Name, 15, hue);
                 title.FontWeight = FontWeights.SemiBold;
                 title.FontFamily = new FontFamily(palette.Font);
                 header.Children.Add(title);
@@ -411,7 +422,7 @@ namespace QuotaWidget
                     .Select(n => new WindowQuota {
                         Label = i == 2 ? (n < 2 ? "Gemini" : "Claude and GPT") + (n % 2 == 0 ? " / 5-hour" : " / weekly") :
                             i == 3 ? new[] { "Chat", "Completions", "Premium requests" }[n] : n == 0 ? "5-hour session" : "Weekly",
-                        Used = Math.Min(98, 18 * i + 13 * n + 21), Kind = i == 3 ? "monthly" : n % 2 == 0 ? "session" : "weekly", Reset = "Resets Wed 2 Dec, 04:16"
+                        Used = Math.Min(96, 13 * i + 13 * n + 24), Kind = i == 3 ? "monthly" : n % 2 == 0 ? "session" : "weekly", Reset = "Resets Wed 2 Dec, 04:16"
                     }).ToArray() }).ToArray();
             note.window.Show();
             note.SetStatus("Last checked 08:42");
@@ -454,7 +465,8 @@ namespace QuotaWidget
         {
             double width = ActualWidth, height = ActualHeight;
             if (width <= 0 || height <= 0) return;
-            double radius = ornament == "outline" ? height / 2 : 1;
+            double radius = ornament == "outline" || ornament == "glass" ? height / 2 :
+                ornament == "terminal" || ornament == "hologram" || ornament == "cyberpunk" ? 0 : 1;
             double step = dashed ? 12 : width;
             for (double x = 0; x < width; x += step)
             {

@@ -15,6 +15,13 @@ Assert-Widget ($cards[0].Windows[0].Reset -like 'Resets *') 'Expected a reset ti
 Assert-Widget ($cards[0].Windows[1].Used -eq 0) 'Expected real zero usage'
 Assert-Widget ($cards[1].Status -eq 'Stale / sign in again') 'Expected sign-in status'
 Assert-Widget ($cards[2].Windows[0].Label -ne $cards[2].Windows[1].Label) 'Expected distinct Antigravity pools'
+$agy = $fixture.providers | Where-Object provider -eq agy
+$agy.windows = @(
+    [pscustomobject]@{ id = 'claude_gpt_weekly'; kind = 'weekly'; percentRemaining = 20 }
+    [pscustomobject]@{ id = 'gemini_weekly'; kind = 'weekly'; percentRemaining = 30 }
+) + $agy.windows
+$ordered = @(ConvertTo-WidgetQuota $fixture)[2].Windows
+Assert-Widget (($ordered.Used -join ',') -eq '10,70,60,80') 'Antigravity must keep each reading together and list 5-hour before weekly in each group'
 Assert-Widget ($cards[3].Status -eq 'Usage unavailable' -and !$cards[3].Windows.Count) 'Missing provider must have no bars'
 & "$PSScriptRoot/Start-Wpf.ps1" -SmokeTest
 'Widget fixture and Windows launch checks passed.'

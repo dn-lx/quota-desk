@@ -4,9 +4,11 @@ Open **Quota Desk** from its desktop shortcut or double-click **Launch.cmd** on 
 
 Drag the **Quota Desk** heading to move the widget. Select **On top** to keep it above other apps. Quota Desk remembers its position and always-on-top setting.
 
-Select the gear to change the interface or choose providers. The launcher opens your saved interface and can use WPF on a fresh checkout. See the [setup guide](../README.md#setup) for the Tauri and WinUI builds.
+Select the gear to change the interface or choose providers. The launcher opens your saved interface and can use WPF on a fresh checkout. See the [developer setup guide](../README.md#setup-for-developers) for the Tauri and WinUI builds.
 
-Select **Style** to choose a theme. Available themes vary by interface. Quota Desk remembers your choice.
+Select **Style** to choose from 16 themes. Quota Desk remembers your choice when you switch interfaces.
+
+In **Settings → Desktop**, enable **Show mini widget** for a floating strip, **Show system tray icon** for access near the clock, or both. Drag the strip from its background to move it. Each gauge shows the highest reported usage for that provider. A ring marks stale usage. A dash marks an unavailable reading.
 
 Five-hour windows use solid lines and weekly windows use dashed lines. Each meter shows the percentage used and its reset time in your Windows time zone. Leave the widget open for updates every five minutes, or select **Refresh**.
 

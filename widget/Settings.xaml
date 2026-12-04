@@ -214,10 +214,23 @@
                                        Foreground="{DynamicResource Accent}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             <TextBlock Text="Subscriptions" Style="{StaticResource Heading}"/>
                         </DockPanel>
-                        <TextBlock Text="Choose what appears on the widget. Sign in through each provider's app." Style="{StaticResource Hint}" Margin="0,4,8,12"/>
+                        <TextBlock Style="{StaticResource Hint}" Margin="0,4,8,12">
+                            <Run Text="Choose what appears on the widget. "/><Hyperlink x:Name="ProviderGuide" Foreground="{DynamicResource Accent}">Provider setup guide</Hyperlink>
+                        </TextBlock>
                         <UniformGrid x:Name="CoreProviders" Columns="2"/>
                         <TextBlock Text="More providers" Margin="0,5,0,8" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"/>
                         <UniformGrid x:Name="OtherProviders" Columns="2" Margin="0,0,0,4"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="_Desktop">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                    <StackPanel Margin="0,15,4,0">
+                        <TextBlock Text="Desktop views" Style="{StaticResource Heading}" Margin="0,0,0,16"/>
+                        <CheckBox x:Name="ShowMini" Style="{StaticResource Provider}" Content="Show mini widget"/>
+                        <TextBlock Text="A floating strip with provider logos and usage gauges that stays on top." Style="{StaticResource Hint}" Margin="10,0,0,16"/>
+                        <CheckBox x:Name="ShowTray" Style="{StaticResource Provider}" Content="Show system tray icon"/>
+                        <TextBlock Text="Open the compact usage panel from the notification area near the clock." Style="{StaticResource Hint}" Margin="10,0,0,12"/>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

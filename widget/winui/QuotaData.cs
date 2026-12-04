@@ -19,7 +19,7 @@ internal static class QuotaData
             new Quota(i == 2 ? (n < 2 ? "Gemini" : "Claude and GPT") + (n % 2 == 0 ? " / 5-hour" : " / weekly") :
                       i == 3 ? new[] { "Chat", "Completions", "Premium requests" }[n] : n == 0 ? "5-hour session" : "Weekly",
                       i == 3 ? "monthly" : n % 2 == 0 ? "session" : "weekly",
-                      Math.Min(98, 11 * i + 13 * n + 21), "Resets Wed 2 Dec, 04:16")).ToArray())).ToArray();
+                      Math.Min(96, 13 * i + 13 * n + 24), "Resets Wed 2 Dec, 04:16")).ToArray())).ToArray();
 
     internal static async Task<Provider[]> ReadAsync(string root, CancellationToken stop)
     {

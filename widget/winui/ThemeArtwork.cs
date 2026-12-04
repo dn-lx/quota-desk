@@ -64,6 +64,33 @@ internal static class ThemeArtwork
                 Line(art, ink, 1.2, 5, 33, 14, 24, 21, 26, 29, 18, 40, 21);
                 Circle(art, 32, 28, 3, accent);
                 break;
+            case "cyberpunk":
+                Line(art, accent, 1.7, 7, 13, 16, 13, 23, 7, 37, 7, 37, 26, 29, 36, 7, 36, 7, 13);
+                Line(art, ink, 1.5, 11, 26, 19, 26, 24, 17, 34, 17);
+                break;
+            case "glass":
+                Box(art, 8, 8, 23, 23, 5, muted, accent, .35);
+                Box(art, 15, 15, 23, 23, 5, null, accent);
+                break;
+            case "hologram":
+            case "gilt":
+                Line(art, accent, 1.35, 22, 6, 37, 17, 22, 37, 8, 17, 22, 6, 22, 37);
+                Line(art, muted, 1, 8, 17, 37, 17);
+                if (theme.Artwork == "hologram") Line(art, ink, 1, 8, 28, 37, 28);
+                break;
+            case "minimal":
+                Line(art, muted, 1.6, 10, 14, 35, 14);
+                Line(art, accent, 2.2, 10, 22, 26, 22);
+                Line(art, muted, 1.6, 10, 30, 30, 30);
+                break;
+            case "hud":
+                Circle(art, 9, 9, 27, null, accent);
+                Circle(art, 18, 18, 9, null, ink);
+                Line(art, muted, 1, 22, 4, 22, 14);
+                Line(art, muted, 1, 31, 22, 41, 22);
+                Line(art, muted, 1, 22, 31, 22, 41);
+                Line(art, muted, 1, 4, 22, 14, 22);
+                break;
             default:
                 Box(art, 8, 8, 29, 29, theme.Artwork == "contrast" ? 0 : 7, null, accent);
                 for (int i = 0; i < 3; i++)
@@ -73,6 +100,22 @@ internal static class ThemeArtwork
         return new Border { Width = 46, Height = 46, CornerRadius = new CornerRadius(theme.Radius),
             BorderBrush = Theme.Brush(theme.Border), BorderThickness = new Thickness(1),
             Background = Theme.Brush(theme.Canvas), Child = art };
+    }
+
+    internal static FrameworkElement Preview(Theme theme)
+    {
+        var content = new StackPanel { Spacing = 2 };
+        content.Children.Add(new Viewbox { Width = 13, Height = 13, HorizontalAlignment = HorizontalAlignment.Left, Child = Tile(theme) });
+        var meters = new StackPanel { Spacing = 2 };
+        foreach (var width in new[] { 28, 18, 32 })
+        {
+            meters.Children.Add(new Border { Background = Theme.Brush(theme.Track), Width = 35, Height = 2,
+                Child = new Rectangle { Width = width, Fill = Theme.Brush(theme.Providers[0]), HorizontalAlignment = HorizontalAlignment.Left } });
+        }
+        content.Children.Add(new Border { Background = Theme.Brush(theme.Card), Padding = new Thickness(2), Child = meters });
+        return new Border { Width = 49, Height = 35, Padding = new Thickness(4, 2, 4, 2),
+            CornerRadius = new CornerRadius(Math.Min(theme.Radius, 5)), BorderThickness = new Thickness(1),
+            BorderBrush = Theme.Brush(theme.Border), Background = Theme.Brush(theme.Canvas), Child = content };
     }
 
     private static void Line(Canvas parent, Brush ink, double width, params double[] xy)

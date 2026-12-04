@@ -21,9 +21,18 @@ $script:WindowNames = @{
 function ConvertTo-WidgetQuota($Reading) {
     foreach ($id in $script:Providers.Keys) {
         $provider = $Reading.providers | Where-Object { $_.provider -eq $id } | Select-Object -First 1
-        $signIn = $provider.state.authStatus -match 'expired|missing|invalid|required|unauth'
+        $signIn = $provider.state.status -eq 'auth_required' -or
+            $provider.state.authStatus -match 'expired|missing|invalid|required|unauth'
+        $sourceWindows = $provider.windows
+        if ($id -eq 'agy') {
+            $order = @('gemini_5h', 'gemini_weekly', 'claude_gpt_5h', 'claude_gpt_weekly')
+            $sourceWindows = @(
+                foreach ($windowId in $order) { $sourceWindows | Where-Object id -eq $windowId }
+                $sourceWindows | Where-Object { $_.id -notin $order }
+            )
+        }
         $windows = @(
-            foreach ($window in $provider.windows) {
+            foreach ($window in $sourceWindows) {
                 $remaining = $window.percentRemaining
                 if (($remaining -isnot [ValueType]) -or ($remaining -is [bool]) -or
                     [double]::IsNaN($remaining) -or $remaining -lt 0 -or $remaining -gt 100) { continue }
