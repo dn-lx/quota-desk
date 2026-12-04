@@ -28,7 +28,7 @@ try {
     }
 } catch {
     if (!$SmokeTest) {
-        $null = [Windows.MessageBox]::Show("The quota widget could not start: " + $_.Exception.Message, 'Subscription usage')
+        $null = [Windows.MessageBox]::Show($_.Exception.Message, 'Quota Desk could not start')
     }
     throw
 }

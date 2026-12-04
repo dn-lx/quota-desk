@@ -32,6 +32,6 @@ try {
     $null = New-Item -ItemType Directory -Force $destination
     $metadata = cargo metadata --manifest-path src-tauri/Cargo.toml --format-version 1 --no-deps --locked | ConvertFrom-Json
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
-    $executable = Join-Path $metadata.target_directory 'release/orchestra-quota.exe'
+    $executable = Join-Path $metadata.target_directory 'release/quota-desk.exe'
     Copy-Item -LiteralPath $executable -Destination $destination -Force
 } finally { Pop-Location }

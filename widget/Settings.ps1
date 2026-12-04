@@ -1,93 +1,322 @@
-param([int]$WidgetProcessId, [ValidateSet('tauri','winui','wpf')][string]$Interface = 'tauri')
+param(
+    [int]$WidgetProcessId,
+    [ValidateSet('tauri','winui','wpf')][string]$Interface = 'tauri',
+    [switch]$SmokeTest,
+    [string]$PreviewDirectory
+)
+
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Windows.Forms,System.Drawing
-[Windows.Forms.Application]::EnableVisualStyles()
-$path = Join-Path $env:LOCALAPPDATA 'OrchestraWidget/position.json'
-$state = if (Test-Path $path) { Get-Content $path -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
-$form = [Windows.Forms.Form]::new()
-$form.Text = 'Quota widget settings'
-$form.ClientSize = [Drawing.Size]::new(470,480)
-$form.StartPosition = 'CenterScreen'
-$form.FormBorderStyle = 'FixedDialog'
-$form.MaximizeBox = $false
-$form.Font = [Drawing.Font]::new('Segoe UI',10)
-$form.BackColor = [Drawing.ColorTranslator]::FromHtml('#142131')
-$form.ForeColor = [Drawing.Color]::White
-function Label($text,$y) {
-  $label = [Windows.Forms.Label]::new()
-  $label.Text = $text; $label.AutoSize = $true; $label.Location = [Drawing.Point]::new(22,$y)
-  $form.Controls.Add($label)
+$activeInterface = $Interface
+. "$PSScriptRoot/Launch.ps1" -DefineOnly
+Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
+
+$statePath = Join-Path $env:LOCALAPPDATA 'OrchestraWidget/position.json'
+$catalog = Get-Content -LiteralPath "$PSScriptRoot/providers.json" -Raw | ConvertFrom-Json
+$providerNames = @($catalog.PSObject.Properties.Name)
+$logos = [ordered]@{
+    'Codex / ChatGPT' = 'openai.png'
+    'Claude' = 'claude-color.png'
+    'Antigravity' = 'antigravity-color.png'
+    'GitHub Copilot' = 'githubcopilot.png'
 }
-Label 'Appearance and interface' 22
-$selector = [Windows.Forms.ComboBox]::new()
-$selector.DropDownStyle = 'DropDownList'
-$selector.Bounds = [Drawing.Rectangle]::new(22,52,426,32)
-$null = $selector.Items.AddRange(@('Tauri / TypeScript + CSS','WinUI 3 / C#','WPF / C#'))
-$ids = @('tauri','winui','wpf')
-$selector.SelectedIndex = [array]::IndexOf($ids,$Interface)
-$form.Controls.Add($selector)
-Label 'Subscriptions on this widget' 105
-$names = @('Codex / ChatGPT','Claude','Antigravity','GitHub Copilot')
-$checks = @()
-for ($i=0; $i -lt $names.Count; $i++) {
-  $box = [Windows.Forms.CheckBox]::new()
-  $box.Text = $names[$i]; $box.AutoSize = $true
-  $box.Location = [Drawing.Point]::new(24,(140+$i*32))
-  $box.Checked = $null -eq $state.providers -or $state.providers -contains $names[$i]
-  $form.Controls.Add($box); $checks += $box
+
+function Read-Preferences {
+    if (Test-Path -LiteralPath $statePath) {
+        return (Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json)
+    }
+    return [pscustomobject]@{}
 }
-Label 'Add a provider' 284
-$catalog = Get-Content "$PSScriptRoot/providers.json" -Raw | ConvertFrom-Json
-$more = [Windows.Forms.CheckedListBox]::new()
-$more.Bounds = [Drawing.Rectangle]::new(22,310,426,82)
-$more.CheckOnClick = $true
-foreach ($property in $catalog.PSObject.Properties) {
-    if ($names -notcontains $property.Name) {
-        $null = $more.Items.Add($property.Name, ($state.providers -contains $property.Name))
+
+function Write-Preferences($prefs) {
+    $folder = Split-Path -Parent $statePath
+    $null = New-Item -ItemType Directory -Force $folder
+    $pending = Join-Path $folder ("prefs-{0}.tmp" -f [Guid]::NewGuid())
+    try {
+        [IO.File]::WriteAllText($pending, ($prefs | ConvertTo-Json -Depth 20))
+        if ([IO.File]::Exists($statePath)) {
+            [IO.File]::Replace($pending, $statePath, [NullString]::Value)
+        } else {
+            [IO.File]::Move($pending, $statePath)
+        }
+    } finally {
+        if (Test-Path -LiteralPath $pending) { Remove-Item -LiteralPath $pending }
     }
 }
-$form.Controls.Add($more)
-$status = [Windows.Forms.Label]::new()
-$status.Bounds = [Drawing.Rectangle]::new(22,398,426,30)
-$status.ForeColor = [Drawing.Color]::LightSalmon
-$form.Controls.Add($status)
-$apply = [Windows.Forms.Button]::new()
-$apply.Text = 'Apply and reopen'
-$apply.Bounds = [Drawing.Rectangle]::new(258,434,190,32)
-$apply.BackColor = [Drawing.Color]::FromArgb(45,76,106)
-$apply.FlatStyle = 'Flat'
-$form.Controls.Add($apply)
-$apply.Add_Click({
-  try {
-    $selected = $ids[$selector.SelectedIndex]
-    $exe = switch ($selected) {
-      tauri { Join-Path $PSScriptRoot '../.orchestra/widget-tauri/orchestra-quota.exe' }
-      winui { Join-Path $PSScriptRoot '../.orchestra/widget-winui/QuotaNote.exe' }
-      wpf { Join-Path $PSScriptRoot 'Start-Wpf.ps1' }
+
+function Save-Selection($selectedInterface, [string[]]$selectedProviders) {
+    $prefs = Read-Preferences
+    if ($null -eq $prefs) { $prefs = [pscustomobject]@{} }
+    $prefs | Add-Member -NotePropertyName interface -NotePropertyValue $selectedInterface -Force
+    $prefs | Add-Member -NotePropertyName providers -NotePropertyValue $selectedProviders -Force
+    Write-Preferences $prefs
+}
+
+function New-Text($text, $size, $weight) {
+    $label = [Windows.Controls.TextBlock]::new()
+    $label.Text = $text
+    $label.FontSize = $size
+    $label.FontWeight = $weight
+    return $label
+}
+
+if ($SmokeTest) {
+    $initialPrefs = [pscustomobject]@{ providers = @('Claude','OpenRouter') }
+} else {
+    try { $initialPrefs = Read-Preferences } catch { $initialPrefs = [pscustomobject]@{} }
+}
+$initialProviders = if ($null -eq $initialPrefs.providers) { @($logos.Keys) } else { @($initialPrefs.providers) }
+$unknownProviders = @($initialProviders | Where-Object { $_ -notin $providerNames })
+
+$stream = [IO.File]::OpenRead((Join-Path $PSScriptRoot 'Settings.xaml'))
+try { $window = [Windows.Markup.XamlReader]::Load($stream) } finally { $stream.Dispose() }
+if ([Windows.SystemParameters]::HighContrast) {
+    $colors = @{
+        Canvas = [Windows.SystemColors]::WindowBrush
+        Surface = [Windows.SystemColors]::ControlBrush
+        Hover = [Windows.SystemColors]::ControlBrush
+        Line = [Windows.SystemColors]::WindowTextBrush
+        Ink = [Windows.SystemColors]::WindowTextBrush
+        Muted = [Windows.SystemColors]::WindowTextBrush
+        Accent = [Windows.SystemColors]::WindowTextBrush
+        AccentInk = [Windows.SystemColors]::WindowBrush
+        Warning = [Windows.SystemColors]::WindowTextBrush
     }
-    if (!(Test-Path $exe)) { throw "Build the selected interface first using Publish-$selected.ps1." }
-    $process = if ($WidgetProcessId -gt 0) { Get-Process -Id $WidgetProcessId -ErrorAction SilentlyContinue } else { $null }
-    if ($process) {
-      Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class SettingsClose { [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd,int msg,IntPtr wp,IntPtr lp); }'
-      Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
-      $root = [Windows.Automation.AutomationElement]::RootElement
-      $pidMatch = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,$WidgetProcessId)
-      $title = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'Subscription usage')
-      $win = $root.FindFirst([Windows.Automation.TreeScope]::Children,[Windows.Automation.AndCondition]::new($pidMatch,$title))
-      if (!$win) { throw 'Could not locate the widget. Reopen settings from its gear button.' }
-      $null = [SettingsClose]::PostMessage([IntPtr]$win.Current.NativeWindowHandle,0x10,[IntPtr]::Zero,[IntPtr]::Zero)
-      if (!$process.WaitForExit(10000)) { throw 'The widget is still closing. Please try again.' }
+    foreach ($name in $colors.Keys) { $window.Resources[$name] = $colors[$name] }
+}
+$window.Height = [Math]::Min($window.Height, [Windows.SystemParameters]::WorkArea.Height - 16)
+$window.Width = [Math]::Min($window.Width, [Windows.SystemParameters]::WorkArea.Width - 16)
+$iconUri = [Uri]::new((Join-Path $PSScriptRoot 'tauri/src-tauri/icons/icon.ico'))
+$window.Icon = [Windows.Media.Imaging.BitmapFrame]::Create($iconUri)
+$window.FindName('AppMark').Source = $window.Icon
+$save = $window.FindName('Save')
+$cancel = $window.FindName('Cancel')
+$status = $window.FindName('Status')
+$count = $window.FindName('ProviderCount')
+$editions = $window.FindName('Editions')
+
+$choices = @(
+    @{ Id = 'tauri'; Name = 'Tauri'; Detail = 'TypeScript and CSS. The widest choice of themes.'; Build = 'Publish-Tauri.ps1' }
+    @{ Id = 'winui'; Name = 'WinUI 3'; Detail = 'C# and Fluent controls for Windows.'; Build = 'Publish-WinUI.ps1' }
+    @{ Id = 'wpf'; Name = 'WPF'; Detail = 'C# and the classic Windows desktop layout.' }
+)
+$radios = @{}
+foreach ($choice in $choices) {
+    $radio = [Windows.Controls.RadioButton]::new()
+    $radio.Style = $window.FindResource('Edition')
+    $radio.GroupName = 'QuotaDeskInterface'
+    $radio.Tag = $choice.Id
+    $radio.IsEnabled = [bool](Get-QuotaDeskInterfacePath $choice.Id)
+    $radio.IsChecked = $choice.Id -eq $activeInterface
+    [Windows.Automation.AutomationProperties]::SetName($radio, $choice.Name)
+
+    $content = [Windows.Controls.StackPanel]::new()
+    $heading = [Windows.Controls.DockPanel]::new()
+    $stateLabel = if ($radio.IsChecked) { 'In use' } elseif (!$radio.IsEnabled) { 'Build required' } else { $null }
+    if ($stateLabel) {
+        $badge = New-Text $stateLabel 12 'SemiBold'
+        $badge.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, $(if ($radio.IsChecked) { 'Accent' } else { 'Muted' }))
+        [Windows.Controls.DockPanel]::SetDock($badge, 'Right')
+        $null = $heading.Children.Add($badge)
     }
-    # Reload after close, since each interface saves its final position on exit.
-    if (Test-Path $path) { $state = Get-Content $path -Raw | ConvertFrom-Json }
-    $state | Add-Member -NotePropertyName interface -NotePropertyValue $selected -Force
-    $enabled = @($checks | Where-Object Checked | ForEach-Object Text) + @($more.CheckedItems | ForEach-Object { [string]$_ })
-    $state | Add-Member -NotePropertyName providers -NotePropertyValue $enabled -Force
-    $null = New-Item -ItemType Directory -Force (Split-Path $path)
-    $state | ConvertTo-Json -Depth 5 | Set-Content $path -Encoding ascii
-    & "$PSScriptRoot/Launch.ps1"
-    $form.Close()
-  } catch { $status.Text = $_.Exception.Message }
+    $null = $heading.Children.Add((New-Text $choice.Name 15 'SemiBold'))
+    $null = $content.Children.Add($heading)
+    $description = if (!$radio.IsEnabled -and $choice.Build) { "Run $($choice.Build) to make this interface available." } else { $choice.Detail }
+    $detail = New-Text $description 12 'Normal'
+    $detail.Style = $window.FindResource('Hint')
+    $detail.Margin = [Windows.Thickness]::new(0,3,0,0)
+    $null = $content.Children.Add($detail)
+    [Windows.Automation.AutomationProperties]::SetHelpText($radio, $description)
+    if ($radio.IsChecked) { [Windows.Automation.AutomationProperties]::SetItemStatus($radio, 'In use') }
+    $radio.Content = $content
+    $radios[$choice.Id] = $radio
+    $null = $editions.Children.Add($radio)
+}
+
+$core = $window.FindName('CoreProviders')
+$other = $window.FindName('OtherProviders')
+$checks = [ordered]@{}
+foreach ($name in $providerNames) {
+    $check = [Windows.Controls.CheckBox]::new()
+    $check.Style = $window.FindResource('Provider')
+    $check.IsChecked = $name -in $initialProviders
+    [Windows.Automation.AutomationProperties]::SetName($check, $name)
+    $row = [Windows.Controls.DockPanel]::new()
+    $panel = $other
+    if ($logos.Contains($name)) {
+        $panel = $core
+        $icon = [Windows.Controls.Image]::new()
+        $icon.Source = [Windows.Media.Imaging.BitmapFrame]::Create([Uri]::new((Join-Path $PSScriptRoot "logos/$($logos[$name])")))
+        $icon.Width = $icon.Height = 17
+        $icon.Margin = [Windows.Thickness]::new(0,0,8,0)
+        $null = $row.Children.Add($icon)
+    }
+    $provider = New-Text $name 13 'Normal'
+    $provider.TextTrimming = 'CharacterEllipsis'
+    $provider.VerticalAlignment = 'Center'
+    $null = $row.Children.Add($provider)
+    $check.Content = $row
+    $checks[$name] = $check
+    $null = $panel.Children.Add($check)
+}
+
+function Get-SelectedInterface {
+    foreach ($choice in $choices) {
+        if ($radios[$choice.Id].IsChecked) { return $choice.Id }
+    }
+}
+
+function Get-SelectedProviders {
+    foreach ($name in $providerNames) {
+        if ($checks[$name].IsChecked) { $name }
+    }
+}
+
+function Update-Selection {
+    $chosen = @(Get-SelectedProviders)
+    $count.Text = "$($chosen.Count) selected"
+    $original = @($providerNames | Where-Object { $_ -in $initialProviders })
+    $selectionChanged = ($chosen -join [char]0) -cne ($original -join [char]0)
+    $save.IsEnabled = [bool](Get-SelectedInterface) -and ($selectionChanged -or (Get-SelectedInterface) -ne $activeInterface)
+    $status.Text = if ($chosen.Count -eq 0) { 'Choose a provider to show usage on the widget.' } else { '' }
+}
+
+foreach ($radio in $radios.Values) { $radio.Add_Checked({ Update-Selection }) }
+foreach ($check in $checks.Values) {
+    $check.Add_Checked({ Update-Selection })
+    $check.Add_Unchecked({ Update-Selection })
+}
+Update-Selection
+if ($SmokeTest) {
+    if ($radios.Count -ne 3 -or $checks.Count -ne $providerNames.Count -or !$radios.wpf.IsEnabled -or
+        !$checks.Claude.IsChecked -or !$checks.OpenRouter.IsChecked -or $save.IsEnabled) {
+        throw 'Settings did not reflect the test preferences.'
+    }
+    $checks.Claude.IsChecked = $false
+    if (!$save.IsEnabled -or $count.Text -ne '1 selected') { throw 'Changing providers did not enable Save.' }
+    $checks.Claude.IsChecked = $true
+    if ($save.IsEnabled -or $count.Text -ne '2 selected') { throw 'Reverting providers did not reset Save.' }
+    $temp = Join-Path ([IO.Path]::GetTempPath()) ("QuotaDesk-settings-{0}.json" -f [Guid]::NewGuid())
+    $statePath = $temp
+    try {
+        Write-Preferences ([pscustomobject]@{ x = 89; style = 'Neon Noir'; topmost = $true })
+        Save-Selection wpf @()
+        $saved = Read-Preferences
+        if ($saved.interface -ne 'wpf' -or $null -eq $saved.providers -or $saved.providers.Count -ne 0 -or
+            $saved.x -ne 89 -or $saved.style -ne 'Neon Noir' -or !$saved.topmost) {
+            throw 'Saving settings did not preserve existing widget preferences.'
+        }
+    } finally { Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue }
+
+    if ($PreviewDirectory) {
+        $output = (New-Item -ItemType Directory -Force $PreviewDirectory).FullName
+        $tabs = $window.FindName('SettingsTabs')
+        $view = $window.Content
+        $width = [int]$window.Width
+        $height = [int]$window.Height - 36
+        foreach ($index in 0..1) {
+            $tabs.SelectedIndex = $index
+            $view.Measure([Windows.Size]::new($width, $height))
+            $view.Arrange([Windows.Rect]::new(0,0,$width,$height))
+            $view.UpdateLayout()
+            $bitmap = [Windows.Media.Imaging.RenderTargetBitmap]::new($width, $height, 96, 96, [Windows.Media.PixelFormats]::Pbgra32)
+            $bitmap.Render($view)
+            $png = [Windows.Media.Imaging.PngBitmapEncoder]::new()
+            $png.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bitmap))
+            $file = [IO.File]::Create((Join-Path $output @('Appearance.png','Providers.png')[$index]))
+            try { $png.Save($file) } finally { $file.Dispose() }
+        }
+    }
+    Write-Output 'Quota Desk Settings loaded, selection changes worked, and existing preferences were preserved.'
+    return
+}
+
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class QuotaDeskSettingsWindow
+{
+    delegate bool WindowVisitor(IntPtr hwnd, IntPtr parameter);
+
+    [DllImport("user32.dll")] static extern bool EnumWindows(WindowVisitor visitor, IntPtr parameter);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int limit);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wp, IntPtr lp);
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    public static void SetDarkCaption(IntPtr hwnd)
+    {
+        int enabled = 1;
+        DwmSetWindowAttribute(hwnd, 20, ref enabled, sizeof(int));
+    }
+
+    public static bool CloseWidget(int pid)
+    {
+        bool posted = false;
+        EnumWindows(delegate(IntPtr hwnd, IntPtr unused)
+        {
+            uint owner;
+            GetWindowThreadProcessId(hwnd, out owner);
+            if (owner != pid) return true;
+            var title = new StringBuilder(32);
+            GetWindowText(hwnd, title, title.Capacity);
+            string text = title.ToString();
+            if (text != "Quota Desk" && text != "Subscription usage") return true;
+            posted = PostMessage(hwnd, 0x10, IntPtr.Zero, IntPtr.Zero);
+            return false;
+        }, IntPtr.Zero);
+        return posted;
+    }
+}
+'@
+
+$window.Add_SourceInitialized({
+    if (![Windows.SystemParameters]::HighContrast) {
+        $handle = [Windows.Interop.WindowInteropHelper]::new($window).Handle
+        [QuotaDeskSettingsWindow]::SetDarkCaption($handle)
+    }
 })
-$null = $form.ShowDialog()
-$form.Dispose()
+$cancel.Add_Click({ $window.Close() })
+$window.Add_PreviewKeyDown({
+    param($sender, $eventArgs)
+    if ($eventArgs.Key -eq 'Escape') {
+        $eventArgs.Handled = $true
+        $window.Close()
+    }
+})
+$save.Add_Click({
+    $save.IsEnabled = $false
+    $window.Cursor = [Windows.Input.Cursors]::Wait
+    try {
+        $selected = Get-SelectedInterface
+        if (!(Get-QuotaDeskInterfacePath $selected)) { throw 'The selected interface is unavailable. Build it or choose another interface.' }
+        $process = if ($WidgetProcessId -gt 0) { Get-Process -Id $WidgetProcessId -ErrorAction SilentlyContinue }
+        if ($process) {
+            if (!$process.HasExited -and ![QuotaDeskSettingsWindow]::CloseWidget($WidgetProcessId)) {
+                throw 'Could not close the widget. Open Settings from the widget gear and try again.'
+            }
+            if (!$process.WaitForExit(7000)) { throw 'The widget is still closing. Try saving again in a moment.' }
+        }
+        # Closing the widget saves its latest position and theme.
+        $enabled = @(Get-SelectedProviders) + $unknownProviders
+        Save-Selection $selected $enabled
+        & "$PSScriptRoot/Launch.ps1" -Interface $selected
+        $window.Close()
+    } catch {
+        $status.Text = $_.Exception.Message
+        $save.IsEnabled = $true
+    } finally {
+        $window.ClearValue([Windows.FrameworkElement]::CursorProperty)
+    }
+})
+
+$mutex = [Threading.Mutex]::new($false, 'Local\QuotaDeskSettings')
+$lockTaken = $false
+try {
+    try { $lockTaken = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $lockTaken = $true }
+    if ($lockTaken) { $null = $window.ShowDialog() }
+} finally {
+    if ($lockTaken) { $mutex.ReleaseMutex() }
+    $mutex.Dispose()
+}

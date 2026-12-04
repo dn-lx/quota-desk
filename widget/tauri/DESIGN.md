@@ -1,4 +1,4 @@
-# Quota desktop note
+# Quota Desk widget design
 
 Surface: Operate. The purpose is to scan usage and reset times in one glance. Retain all four provider logos and show all eleven quota windows at the note's intended size.
 

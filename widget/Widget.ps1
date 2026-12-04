@@ -49,7 +49,7 @@ public sealed class QuotaNote : Form {
 "@
 
 $form = [QuotaNote]::new()
-$form.Text = 'Subscription usage'
+$form.Text = 'Quota Desk'
 $form.ClientSize = [Drawing.Size]::new(388, 600)
 $form.FormBorderStyle = 'None'
 $form.ShowInTaskbar = $false
@@ -107,7 +107,7 @@ $header.Dock = 'Top'
 $header.Height = 57
 $header.Cursor = [Windows.Forms.Cursors]::SizeAll
 $title = [Windows.Forms.Label]::new()
-$title.Text = 'Quota usage'
+$title.Text = 'Quota Desk'
 $title.AutoSize = $true
 $title.Location = [Drawing.Point]::new(15, 16)
 $title.Cursor = $header.Cursor

@@ -118,5 +118,5 @@ fn main() {
         .manage(Widget { root, preferences, saving: Mutex::new(()) })
         .invoke_handler(tauri::generate_handler![read_usage, load_preferences, save_preferences, open_settings])
         .run(tauri::generate_context!())
-        .expect("Could not run the quota note");
+        .expect("Could not run Quota Desk");
 }

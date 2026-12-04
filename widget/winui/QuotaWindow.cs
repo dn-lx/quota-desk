@@ -80,7 +80,7 @@ internal sealed class QuotaApp(string root, string? previews) : Application
 internal sealed class QuotaWindow
 {
     private const double Width = 470;
-    private readonly Window window = new() { Title = "Subscription usage" };
+    private readonly Window window = new() { Title = "Quota Desk" };
     private readonly StackPanel root = new() { Spacing = 8, Padding = new Thickness(12, 10, 12, 8) };
     private readonly CancellationTokenSource stop = new();
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMinutes(5) };
@@ -201,7 +201,7 @@ internal sealed class QuotaWindow
 
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2,
             Background = Theme.Brush(theme.Canvas) };
-        var title = Text("Quota usage", theme.HeaderInk, theme.Face == "Georgia" ? 17 : 20, true);
+        var title = Text("Quota Desk", theme.HeaderInk, theme.Face == "Georgia" ? 17 : 20, true);
         title.FontFamily = new FontFamily(theme.Face);
         text.Children.Add(title);
         text.Children.Add(Text(theme.Name.ToUpperInvariant(), theme.Accent, 10, true));

@@ -1,10 +1,10 @@
-# Tauri quota note
+# Quota Desk for Tauri
 
 This version keeps the quota reader in the parent folder. TypeScript renders the note, CSS defines sixteen styles, and Tauri provides the borderless Windows window and local bridge. The fixture preview has no access to provider accounts.
 
 ## Design and verification
 
-[DESIGN.md](DESIGN.md) records the widget's visual choices. The work uses Orchestra's [designer skill](../../.agents/skills/orch-designer/SKILL.md) with the starter's targeted rendered verification. The local UI/UX Pro Max query supported tabular percentages, readable line height and named contrast pairs. Impeccable's Operate guidance informed the fixed reading order and compact toolbar. The theme marks are original vectors, and the provider logos are the existing vendored assets. The style dialog uses a native HTML dialog with keyboard dismissal and focus return.
+[DESIGN.md](DESIGN.md) records the widget's visual choices. The theme marks are original vectors. The Style gallery supports keyboard dismissal and returns focus to the Style button when closed.
 
 ## Build and preview
 
