@@ -21,6 +21,13 @@ try {
     . "$PSScriptRoot/quota.ps1"
     . "$PSScriptRoot/QuotaTools.ps1"
     $tools = Get-QuotaDeskTools
+    # A key saved to the user environment after the widget started is picked up on the next reading.
+    foreach ($variable in 'MINIMAX_API_KEY', 'DEEPSEEK_API_KEY', 'OPENROUTER_API_KEY', 'ELEVENLABS_API_KEY', 'WINDSURF_API_KEY') {
+        if (![Environment]::GetEnvironmentVariable($variable)) {
+            $saved = [Environment]::GetEnvironmentVariable($variable, 'User')
+            if ($saved) { [Environment]::SetEnvironmentVariable($variable, $saved) }
+        }
+    }
     $catalog = Get-Content "$PSScriptRoot/providers.json" -Raw | ConvertFrom-Json
     $path = Join-Path $env:LOCALAPPDATA 'OrchestraWidget/position.json'
     if (Test-Path $path) {

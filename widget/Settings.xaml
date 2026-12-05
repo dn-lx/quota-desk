@@ -259,11 +259,7 @@
                             <Run Text="Choose what appears on the widget. "/><Hyperlink x:Name="ProviderGuide" Foreground="{DynamicResource Accent}">Provider setup guide</Hyperlink>
                         </TextBlock>
                         <Border Style="{StaticResource Card}" Margin="0,0,0,12">
-                            <StackPanel x:Name="CoreProviders"/>
-                        </Border>
-                        <TextBlock Text="More providers" Margin="2,2,0,8" FontWeight="SemiBold" Foreground="{DynamicResource CanvasInk}"/>
-                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
-                            <StackPanel x:Name="OtherProviders"/>
+                            <StackPanel x:Name="ProviderList"/>
                         </Border>
                         <TextBlock Text="Use Style on the widget to change its theme." Style="{StaticResource SmallHint}" Foreground="{DynamicResource CanvasMuted}" Margin="2,0,0,12"/>
                     </StackPanel>

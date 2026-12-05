@@ -32,6 +32,15 @@ function Set-OrchestraPath {
   $env:Path = ((@($dirs | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique) + @($env:Path)) -join ';')
 }
 
+function Get-OpenCodeDataHome {
+  # OpenCode saves its sign-in under %USERPROFILE%\.local\share, but quota-axi looks in %LOCALAPPDATA% on Windows.
+  # Returns the XDG_DATA_HOME that points the reader at the file, or nothing when it already finds it.
+  if ($env:XDG_DATA_HOME -or -not $env:USERPROFILE) { return }
+  if ($env:LOCALAPPDATA -and (Test-Path -LiteralPath "$env:LOCALAPPDATA\opencode\auth.json" -PathType Leaf)) { return }
+  $dataHome = Join-Path $env:USERPROFILE '.local\share'
+  if (Test-Path -LiteralPath "$dataHome\opencode\auth.json" -PathType Leaf) { $dataHome }
+}
+
 function Get-QuotaReading([string[]]$Providers, [string]$NodeExecutable, [string]$ReaderScript) {
   # One quota-axi call for the given providers, with direct `agy -p /quota` as a fallback.
   # Returns the parsed JSON, or $null if both fail.
@@ -40,12 +49,28 @@ function Get-QuotaReading([string[]]$Providers, [string]$NodeExecutable, [string
   $cmd = Get-Command 'quota-axi' -ErrorAction SilentlyContinue | Select-Object -First 1
   if ($cmd -or ($NodeExecutable -and $ReaderScript)) {
     try {
-      $text = if ($NodeExecutable -and $ReaderScript) {
-        & $NodeExecutable $ReaderScript --provider ($Providers -join ',') --full --json 2>$null | Out-String
-      } else {
-        & $cmd.Source --provider ($Providers -join ',') --full --json 2>$null | Out-String
+      $read = {
+        param([string[]]$Ids)
+        $text = if ($NodeExecutable -and $ReaderScript) {
+          & $NodeExecutable $ReaderScript --provider ($Ids -join ',') --full --json 2>$null | Out-String
+        } else {
+          & $cmd.Source --provider ($Ids -join ',') --full --json 2>$null | Out-String
+        }
+        if ($text.Trim()) { $text | ConvertFrom-Json -ErrorAction Stop }
       }
-      if ($text.Trim()) { $parsed = ($text | ConvertFrom-Json -ErrorAction Stop) }
+      # Only these providers get the redirected data folder: other readers (Devin) use XDG_DATA_HOME too.
+      $dataHome = Get-OpenCodeDataHome
+      $redirected = @(if ($dataHome) { $Providers | Where-Object { $_ -in 'opencode-go', 'zai' } })
+      $direct = @($Providers | Where-Object { $_ -notin $redirected })
+      if ($direct.Count) { $parsed = & $read $direct }
+      if ($redirected.Count -and ($parsed -or -not $direct.Count)) {
+        try {
+          $env:XDG_DATA_HOME = $dataHome
+          $extra = & $read $redirected
+        } finally { Remove-Item Env:XDG_DATA_HOME -ErrorAction SilentlyContinue }
+        if (-not $parsed) { $parsed = $extra }
+        elseif ($extra) { $parsed.providers = @($parsed.providers) + @($extra.providers) }
+      }
     } catch { $parsed = $null }
   }
   $freshAgy = $parsed.providers | Where-Object {

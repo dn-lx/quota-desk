@@ -585,12 +585,22 @@ async function signInToProvider(name: string) {
     renderProviders();
     if (!details.open) tell(message,error);
   }
+  // Without a sign-in command the page alone is not enough, so show what to do next to it.
+  if (!action.command) openDetails(name);
   report(action.command ? 'Follow the sign-in prompt in the browser or terminal.' : 'Opening provider sign-in…',true);
   try {
     const result = await invoke<string>('sign_in_provider',{provider});
     if (result === 'signed-in') {
       report('Sign-in complete. Refreshing usage.');
+      const queued = busy;
       await refreshUsage(true);
+      const now = providers.find(item=>item.Name === name);
+      if (queued || !now) return;
+      if (unavailable(now) || /sign in/i.test(now.Status)) {
+        report(('Signed in, but no usage came back yet. '+(action.hint ?? '')).trim(),false,true);
+      } else {
+        report('Signed in. Usage is up to date.');
+      }
     } else if (result === 'client') {
       report('Antigravity opened. Choose your sign-in method there.');
     } else {

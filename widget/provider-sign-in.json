@@ -22,11 +22,11 @@
   },
   "cursor": {
     "url": "https://cursor.com/dashboard",
-    "hint": "Sign in to the same account in Cursor on this computer, then refresh."
+    "hint": "Sign in inside the Cursor editor, then refresh. On Windows, reading that sign-in also needs sqlite3 on PATH."
   },
   "grok": {
     "url": "https://grok.com/",
-    "hint": "Use your xAI account in Grok CLI or Pi, then refresh."
+    "hint": "Sign in with the Grok CLI or Pi on this computer, then refresh."
   },
   "kimi": {
     "url": "https://www.kimi.com/code/docs/en/kimi-code-cli/guides/getting-started.html",
@@ -35,34 +35,36 @@
   },
   "zai": {
     "url": "https://z.ai/manage-apikey/apikey-list",
-    "hint": "Connect your Z.ai Coding Plan key in Pi, then refresh."
+    "command": ["opencode", "auth", "login", "--provider", "zai-coding-plan"],
+    "hint": "Paste your Z.ai Coding Plan key into the OpenCode terminal (or connect it in Pi)."
   },
   "alibaba": {
     "url": "https://www.alibabacloud.com/help/en/model-studio/cli/installation",
-    "hint": "Connect your Token Plan key in the Bailian CLI, then refresh."
+    "hint": "Sign in with the Bailian (bl) CLI on this computer, then refresh."
   },
   "opencode-go": {
     "url": "https://opencode.ai/console",
-    "hint": "Connect the OpenCode Go key in OpenCode or Pi, then refresh."
+    "command": ["opencode", "auth", "login", "--provider", "opencode-go"],
+    "hint": "Copy your OpenCode Go key from opencode.ai and paste it into the OpenCode terminal. Needs OpenCode installed."
   },
   "minimax": {
     "url": "https://platform.minimax.io/subscribe/coding-plan",
-    "hint": "Configure your MiniMax subscription key in your local tools, then refresh."
+    "hint": "Add your key as the MINIMAX_API_KEY user environment variable (or use the mmx CLI or Pi), then refresh."
   },
   "deepseek": {
     "url": "https://platform.deepseek.com/",
-    "hint": "Configure your DeepSeek API key in your local tools, then refresh."
+    "hint": "Add your key as the DEEPSEEK_API_KEY user environment variable (or connect it in Pi), then refresh."
   },
   "openrouter": {
     "url": "https://openrouter.ai/keys",
-    "hint": "Configure your OpenRouter API key in your local tools, then refresh."
+    "hint": "Add your key as the OPENROUTER_API_KEY user environment variable (or connect it in Pi), then refresh."
   },
   "elevenlabs": {
     "url": "https://elevenlabs.io/app/",
-    "hint": "Configure your ElevenLabs API key on this computer, then refresh."
+    "hint": "Add your key as the ELEVENLABS_API_KEY user environment variable, then refresh."
   },
   "devin": {
     "url": "https://app.devin.ai/",
-    "hint": "Sign in to Devin's local client on this computer, then refresh."
+    "hint": "Sign in with the Devin CLI (or set the WINDSURF_API_KEY user environment variable), then refresh."
   }
 }

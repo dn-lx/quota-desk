@@ -43,4 +43,11 @@ $options = $serializer.Deserialize('{"mini":true,"tray":true,"taskbar":true}', [
 $options.mini = !$options.mini
 $roundTrip = $serializer.Deserialize($serializer.Serialize($options), [QuotaDesk.Companion+Options])
 Assert-Companion (!$roundTrip.mini -and $roundTrip.tray -and $roundTrip.taskbar) 'Toggling mini must preserve taskbar and tray preferences.'
+# The raised widget goes back only when the user turns to another program.
+$left = { param($foreground, $pressedOn, $hadFocus) [QuotaDesk.Companion]::LeftWidget(10, 20, $foreground, $pressedOn, $hadFocus) }
+Assert-Companion (!(& $left 10 10 $true)) 'Using the widget must keep it on top.'
+Assert-Companion (!(& $left 20 10 $true) -and !(& $left 0 10 $true)) 'The mini widget or a passing focus change must keep it on top.'
+Assert-Companion (& $left 30 10 $true) 'Focus on another program must send the widget back.'
+Assert-Companion (!(& $left 30 10 $false) -and !(& $left 30 20 $false)) 'Without focus, clicks on the widgets must keep it on top.'
+Assert-Companion (& $left 30 30 $false) 'Without focus, a click elsewhere must send the widget back.'
 'Companion checks passed.'

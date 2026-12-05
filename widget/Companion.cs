@@ -26,7 +26,7 @@ namespace QuotaDesk
     {
         public sealed class Options { public bool mini { get; set; } public bool tray { get; set; } public bool taskbar { get; set; } }
         public sealed class Position { public int x { get; set; } public int y { get; set; } }
-        public sealed class Prefs { public string style { get; set; } public string @interface { get; set; } public string[] providers { get; set; } }
+        public sealed class Prefs { public string style { get; set; } public string @interface { get; set; } public string[] providers { get; set; } public bool topmost { get; set; } }
         public sealed class Snapshot { public string CheckedAt { get; set; } public string AttemptedAt { get; set; } public Card[] Cards { get; set; } }
         public sealed class Card { public string Name { get; set; } public string Status { get; set; } public Reading[] Windows { get; set; } }
         public sealed class Reading { public string Label { get; set; } public string Kind { get; set; } public double Used { get; set; } public string Reset { get; set; } public string ResetsAt { get; set; } }
@@ -44,7 +44,7 @@ namespace QuotaDesk
         private const string Separator = " \u00b7 ";
         private const uint NoSize = 0x0001, NoMove = 0x0002, NoZOrder = 0x0004, NoActivate = 0x0010;
         private const int ExtendedStyle = -20, ToolWindow = 0x0080, NoActivateStyle = 0x08000000;
-        private static readonly IntPtr Topmost = new IntPtr(-1);
+        private static readonly IntPtr Topmost = new IntPtr(-1), NotTopmost = new IntPtr(-2), Bottom = new IntPtr(1);
         private static readonly string[] Defaults = { "Codex / ChatGPT", "Claude", "Antigravity", "GitHub Copilot" };
         private static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
         private readonly string root, data;
@@ -56,6 +56,10 @@ namespace QuotaDesk
         private readonly Forms.NotifyIcon tray;
         private readonly Forms.ToolStripMenuItem miniToggle, trayTaskbarToggle;
         private readonly MenuItem miniTaskbarToggle;
+        private readonly DispatcherTimer raiseTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
+        private IntPtr raised;
+        private bool raisedHadFocus, raisedWasMinimized, buttonWasDown;
+        private DateTime raiseDeadline;
         private Process reader;
         private string signature;
         private DateTime requestedAt;
@@ -123,6 +127,7 @@ namespace QuotaDesk
             tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) ToggleTray(); };
             timer.Tick += (_, __) => { if (!dragStart.HasValue) Update(); };
             dockTimer.Tick += (_, __) => RefreshMini();
+            raiseTimer.Tick += (_, __) => WatchRaised();
         }
 
         public static void Run(string root)
@@ -142,6 +147,7 @@ namespace QuotaDesk
             {
                 companion.timer.Stop();
                 companion.dockTimer.Stop();
+                companion.SendBack();
                 companion.tray.Visible = false;
                 companion.tray.Icon.Dispose();
                 companion.tray.ContextMenuStrip.Dispose();
@@ -545,25 +551,116 @@ namespace QuotaDesk
             SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, 0x0015);
         }
 
+        // Explorer keeps thumbnail windows with the same title, so match the widget by class too.
+        private static IntPtr FindMain()
+        {
+            return FindWindow("Tauri Window", "Quota Desk");
+        }
+
         private void OpenMain()
         {
             if (trayWindow.IsVisible) trayWindow.Hide();
-            var main = FindWindow(null, "Quota Desk");
+            // A clicked cell would otherwise keep its focus outline on the taskbar.
+            if (miniWindow.IsKeyboardFocusWithin)
+            {
+                FocusManager.SetFocusedElement(miniWindow, null);
+                Keyboard.ClearFocus();
+            }
+            var main = FindMain();
+            if (main != IntPtr.Zero && main == raised) { Raise(main); return; }
+            SendBack();
             if (main == IntPtr.Zero) { using (StartScript("Launch.ps1", "")) { } }
-            else { ShowWindow(main, 9); SetForegroundWindow(main); }
+            if (main != IntPtr.Zero && IsWindowVisible(main)) Raise(main);
+            else
+            {
+                // The widget shows its window once it has loaded; bring it forward then.
+                raiseDeadline = DateTime.UtcNow.AddSeconds(20);
+                raiseTimer.Start();
+            }
+        }
+
+        // Brings the widget above every other window until the user turns to something else.
+        private void Raise(IntPtr main)
+        {
+            if (raised != main)
+            {
+                raised = main;
+                raisedHadFocus = false;
+                raisedWasMinimized = IsIconic(main);
+            }
+            if (IsIconic(main)) ShowWindow(main, 9);
+            SetWindowPos(main, Topmost, 0, 0, 0, 0, NoMove | NoSize | NoActivate);
+            SetForegroundWindow(main);
+            buttonWasDown = true;
+            raiseTimer.Start();
+        }
+
+        private void WatchRaised()
+        {
+            if (raised == IntPtr.Zero)
+            {
+                var main = FindMain();
+                if (main != IntPtr.Zero && IsWindowVisible(main)) Raise(main);
+                else if (DateTime.UtcNow > raiseDeadline) raiseTimer.Stop();
+                return;
+            }
+            if (!IsWindow(raised) || IsIconic(raised))
+            {
+                raisedWasMinimized = false;
+                SendBack();
+                return;
+            }
+
+            uint widget, own;
+            GetWindowThreadProcessId(raised, out widget);
+            using (var current = Process.GetCurrentProcess()) own = (uint)current.Id;
+            var foreground = GetForegroundWindow();
+            uint active = 0;
+            if (foreground != IntPtr.Zero) GetWindowThreadProcessId(foreground, out active);
+            if (active == widget) raisedHadFocus = true;
+
+            bool down = ((GetAsyncKeyState(1) | GetAsyncKeyState(2)) & 0x8000) != 0;
+            bool pressed = down && !buttonWasDown;
+            buttonWasDown = down;
+            // Windows can refuse to focus the widget; a click elsewhere still has to send it back.
+            Pixels.Point cursor;
+            uint under = widget;
+            if (pressed && !raisedHadFocus && GetCursorPos(out cursor))
+                GetWindowThreadProcessId(GetAncestor(WindowFromPoint(cursor), 2), out under);
+            if (LeftWidget(widget, own, active, under, raisedHadFocus)) SendBack();
+        }
+
+        public static bool LeftWidget(uint widget, uint companion, uint foreground, uint pressedOn, bool hadFocus)
+        {
+            if (hadFocus) return foreground != 0 && foreground != widget && foreground != companion;
+            return pressedOn != widget && pressedOn != companion;
+        }
+
+        private void SendBack()
+        {
+            raiseTimer.Stop();
+            var main = raised;
+            raised = IntPtr.Zero;
+            if (main == IntPtr.Zero || !IsWindow(main)) return;
+            // A pinned widget stays on top, as the user asked it to.
+            var prefs = Load<Prefs>("position.json");
+            if (prefs != null && prefs.topmost) return;
+            SetWindowPos(main, NotTopmost, 0, 0, 0, 0, NoMove | NoSize | NoActivate);
+            if (raisedWasMinimized) ShowWindow(main, 7); // minimize without taking the focus
+            else SetWindowPos(main, Bottom, 0, 0, 0, 0, NoMove | NoSize | NoActivate);
         }
 
         private void OpenSettings()
         {
             if (trayWindow.IsVisible) trayWindow.Hide();
             uint pid;
-            GetWindowThreadProcessId(FindWindow(null, "Quota Desk"), out pid);
+            GetWindowThreadProcessId(FindMain(), out pid);
             using (StartScript("Settings.ps1", "-WidgetProcessId " + pid)) { }
         }
 
         private static void CloseMain()
         {
-            var main = FindWindow(null, "Quota Desk");
+            var main = FindMain();
             if (main != IntPtr.Zero) PostMessage(main, 0x0010, IntPtr.Zero, IntPtr.Zero);
         }
 
@@ -1005,5 +1102,11 @@ namespace QuotaDesk
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
         [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
         [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, uint message, IntPtr wp, IntPtr lp);
+        [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr window);
+        [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+        [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr window);
+        [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
+        [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Pixels.Point point);
+        [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr window, uint flags);
     }
 }

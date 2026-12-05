@@ -202,8 +202,7 @@ if ($FirstRun) {
     $save.Content = '_Start Quota Desk'
 }
 
-$core = $window.FindName('CoreProviders')
-$other = $window.FindName('OtherProviders')
+$list = $window.FindName('ProviderList')
 $checks = [ordered]@{}
 $connectionLabels = @{}
 $readerTools = if (!$SmokeTest) { Get-QuotaDeskTools }
@@ -215,7 +214,6 @@ foreach ($name in $providerNames) {
     $check.IsChecked = $name -in $initialProviders
     [Windows.Automation.AutomationProperties]::SetName($check, $name)
     $row = [Windows.Controls.DockPanel]::new()
-    $panel = if ($logos.Contains($name)) { $core } else { $other }
     $logoPath = Join-Path $PSScriptRoot "logos/variants/$logoSide/$($catalog.$name).png"
     $icon = $null
     $badgeBox = [Windows.Controls.Border]::new()
@@ -239,19 +237,41 @@ foreach ($name in $providerNames) {
     $description.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, 'Muted')
     $description.TextTrimming = 'CharacterEllipsis'
     $connectionLabels[$name] = $description
-    if (!$logos.Contains($name)) { $description.Visibility = 'Collapsed' }
+    if ($name -notin $initialProviders) { $description.Visibility = 'Collapsed' }
     $labels = [Windows.Controls.StackPanel]::new()
     $labels.VerticalAlignment = 'Center'
     $null = $labels.Children.Add($provider)
     $null = $labels.Children.Add($description)
     $null = $row.Children.Add($labels)
     $check.Content = $row
-    $check.Tag = $panel
     $checks[$name] = $check
-    $null = $panel.Children.Add($check)
 }
-foreach ($panel in @($core, $other)) {
-    if ($panel.Children.Count -gt 0) { $panel.Children[$panel.Children.Count - 1].Uid = 'last' }
+
+# One list: the providers shown on the widget come first, each group in catalogue order.
+function Update-Order {
+    $ordered = @($providerNames | Where-Object { $checks[$_].IsChecked }) +
+        @($providerNames | Where-Object { !$checks[$_].IsChecked })
+    $rows = @($ordered | ForEach-Object { $checks[$_] })
+    $current = @($list.Children)
+    $moved = $current.Count -ne $rows.Count
+    for ($i = 0; !$moved -and $i -lt $rows.Count; $i++) { $moved = ![object]::ReferenceEquals($current[$i], $rows[$i]) }
+    if (!$moved) { return }
+    $focused = $rows | Where-Object { $_.IsKeyboardFocused } | Select-Object -First 1
+    $scroller = $list.Parent.Parent.Parent
+    $offset = if ($scroller -is [Windows.Controls.ScrollViewer]) { $scroller.VerticalOffset }
+    $list.Children.Clear()
+    foreach ($row in $rows) {
+        $row.Uid = ''
+        $null = $list.Children.Add($row)
+    }
+    if ($rows.Count) { $rows[$rows.Count - 1].Uid = 'last' }
+    if ($focused) {
+        $list.UpdateLayout()
+        $byMouse = $focused.IsMouseCaptureWithin -or [Windows.Input.Mouse]::LeftButton -eq 'Pressed'
+        $null = $focused.Focus()
+        # A mouse click keeps the list where it was; the keyboard follows the row it moved.
+        if ($byMouse -and $null -ne $offset) { $scroller.ScrollToVerticalOffset($offset) }
+    }
 }
 
 function Update-Connections {
@@ -278,11 +298,11 @@ function Update-Connections {
         } elseif ($reading.Status) { $reading.Status } else { 'Not connected' }
         $checks[$name].ToolTip = $message
         if ($connectionLabels.ContainsKey($name)) {
-            $firstRunHint = $FirstRun -and $logos.Contains($name) -and $short -ne 'Connected'
+            $firstRunHint = $FirstRun -and $logos.Contains($name) -and $checks[$name].IsChecked -and $short -ne 'Connected'
             $connectionLabels[$name].Text = if ($firstRunHint) { $message } else { $short }
             $connectionLabels[$name].TextWrapping = if ($firstRunHint) { 'Wrap' } else { 'NoWrap' }
             $connectionLabels[$name].TextTrimming = if ($firstRunHint) { 'None' } else { 'CharacterEllipsis' }
-            $connectionLabels[$name].Visibility = if ($logos.Contains($name) -or $reading) { 'Visible' } else { 'Collapsed' }
+            $connectionLabels[$name].Visibility = if ($checks[$name].IsChecked -or $reading) { 'Visible' } else { 'Collapsed' }
         }
     }
 }
@@ -304,14 +324,21 @@ function Update-Selection {
     $status.Text = if ($chosen.Count -eq 0) { 'Choose a provider to show usage on the widget.' } else { '' }
 }
 
+function Update-Providers {
+    Update-Order
+    Update-Selection
+    if (!$SmokeTest) { Update-Connections }
+}
+
 foreach ($check in $checks.Values) {
-    $check.Add_Checked({ Update-Selection })
-    $check.Add_Unchecked({ Update-Selection })
+    $check.Add_Checked({ Update-Providers })
+    $check.Add_Unchecked({ Update-Providers })
 }
 foreach ($toggle in @($mini, $tray, $taskbar)) {
     $toggle.Add_Checked({ Update-Selection })
     $toggle.Add_Unchecked({ Update-Selection })
 }
+Update-Order
 Update-Selection
 if ($SmokeTest) {
     if ($checks.Count -ne $providerNames.Count -or
@@ -322,6 +349,15 @@ if ($SmokeTest) {
     if (!$save.IsEnabled -or $count.Text -ne '1 selected') { throw 'Changing providers did not enable Save.' }
     $checks.Claude.IsChecked = $true
     if ($save.IsEnabled -or $count.Text -ne '2 selected') { throw 'Reverting providers did not reset Save.' }
+    function Get-ListNames { @($list.Children | ForEach-Object { [Windows.Automation.AutomationProperties]::GetName($_) }) }
+    $names = Get-ListNames
+    if ($names.Count -ne $providerNames.Count -or ($names[0..1] -join ',') -ne 'Claude,OpenRouter') { throw 'Selected providers are not listed first.' }
+    $checks.Devin.IsChecked = $true
+    if (((Get-ListNames)[0..2] -join ',') -ne 'Claude,OpenRouter,Devin') { throw 'A newly selected provider did not move up.' }
+    $checks.Devin.IsChecked = $false
+    $names = Get-ListNames
+    if (($names[0..2] -join ',') -ne 'Claude,OpenRouter,Codex / ChatGPT') { throw 'An unselected provider did not move back down.' }
+    if (@($list.Children | Where-Object Uid -eq 'last').Count -ne 1 -or $list.Children[$list.Children.Count - 1].Uid -ne 'last') { throw 'Only the final row may hide its divider.' }
     $tabControl = $window.FindName('SettingsTabs')
     foreach ($index in 0..1) {
         $tabControl.SelectedIndex = $index

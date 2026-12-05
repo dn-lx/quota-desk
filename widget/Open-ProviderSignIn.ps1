@@ -20,6 +20,15 @@ try {
                 $login.WaitForExit()
                 if ($login.ExitCode -ne 0) { exit 1 }
             } finally { $login.Dispose() }
+            if ($Provider -eq 'copilot') {
+                # On Windows the reader may open the Copilot CLI's saved sign-in only after this one-time permission.
+                # Asking to sign in grants it; the reading itself is discarded.
+                . "$PSScriptRoot/QuotaTools.ps1"
+                if ((Test-Path -LiteralPath $bundledNode) -and (Test-Path -LiteralPath $bundledReader)) {
+                    $ErrorActionPreference = 'Continue'
+                    $null = & $bundledNode $bundledReader --provider copilot --allow-keychain-prompt --json 2>$null
+                }
+            }
             exit 0
         }
     }

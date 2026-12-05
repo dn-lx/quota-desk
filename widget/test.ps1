@@ -28,3 +28,35 @@ $ordered = @(ConvertTo-WidgetQuota $fixture)[2].Windows
 Assert-Widget (($ordered.Used -join ',') -eq '10,70,60,80') 'Antigravity must keep each reading together and list 5-hour before weekly in each group'
 Assert-Widget ($cards[3].Status -eq 'Usage unavailable' -and !$cards[3].Windows.Count) 'Missing provider must have no bars'
 'Widget fixture checks passed.'
+
+# OpenCode's sign-in file is redirected for the providers that read it, and only for them.
+. "$PSScriptRoot/../scripts/lib/orchestra.ps1"
+$sandbox = Join-Path ([IO.Path]::GetTempPath()) ("QuotaDesk-opencode-{0}" -f [Guid]::NewGuid())
+$saved = $env:USERPROFILE, $env:LOCALAPPDATA, $env:XDG_DATA_HOME, $env:ORCH_TOOLS_DIR
+try {
+    $null = New-Item -ItemType Directory -Force "$sandbox\home\.local\share\opencode", "$sandbox\local"
+    $env:USERPROFILE = "$sandbox\home"; $env:LOCALAPPDATA = "$sandbox\local"; $env:ORCH_TOOLS_DIR = $sandbox
+    Remove-Item Env:XDG_DATA_HOME -ErrorAction SilentlyContinue
+    Assert-Widget (!(Get-OpenCodeDataHome)) 'No redirect without an OpenCode sign-in file'
+    [IO.File]::WriteAllText("$sandbox\home\.local\share\opencode\auth.json", '{}')
+    Assert-Widget ((Get-OpenCodeDataHome) -eq "$sandbox\home\.local\share") 'Expected the OpenCode data folder'
+    # A stand-in reader that reports which data folder each requested provider saw.
+    [IO.File]::WriteAllText("$sandbox\reader.ps1", '$rows = foreach ($id in $args[2] -split ",") { @{ provider = $id; seen = [string]$env:XDG_DATA_HOME } }; @{ providers = @($rows) } | ConvertTo-Json -Depth 4')
+    $shell = (Get-Process -Id $PID).Path
+    function Invoke-Stub { & $shell -NoProfile -ExecutionPolicy Bypass -File "$sandbox\reader.ps1" @args }
+    $reading = Get-QuotaReading @('codex', 'opencode-go', 'devin', 'zai') 'Invoke-Stub' 'reader'
+    $seen = @{}; foreach ($row in $reading.providers) { $seen[$row.provider] = $row.seen }
+    Assert-Widget ($seen.Count -eq 4) 'Expected one merged reading'
+    Assert-Widget ($seen['codex'] -eq '' -and $seen['devin'] -eq '') 'Other providers must keep their own data folder'
+    Assert-Widget ($seen['opencode-go'] -eq "$sandbox\home\.local\share" -and $seen['zai'] -eq $seen['opencode-go']) 'OpenCode readers must see the sign-in folder'
+    Assert-Widget (!$env:XDG_DATA_HOME) 'The redirect must not stay set'
+    $only = Get-QuotaReading @('opencode-go') 'Invoke-Stub' 'reader'
+    Assert-Widget (@($only.providers).Count -eq 1 -and $only.providers[0].seen) 'OpenCode alone must be redirected'
+    $null = New-Item -ItemType Directory -Force "$sandbox\local\opencode"
+    [IO.File]::WriteAllText("$sandbox\local\opencode\auth.json", '{}')
+    Assert-Widget (!(Get-OpenCodeDataHome)) 'A file the reader already finds needs no redirect'
+} finally {
+    $env:USERPROFILE, $env:LOCALAPPDATA, $env:XDG_DATA_HOME, $env:ORCH_TOOLS_DIR = $saved
+    Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
+}
+'OpenCode sign-in folder checks passed.'
