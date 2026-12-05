@@ -84,6 +84,9 @@ if ([Windows.SystemParameters]::HighContrast) {
         Warning = [Windows.SystemColors]::WindowTextBrush
         Hairline = [Windows.SystemColors]::WindowTextBrush
         Track = [Windows.SystemColors]::WindowBrush
+        CanvasInk = [Windows.SystemColors]::WindowTextBrush
+        CanvasMuted = [Windows.SystemColors]::WindowTextBrush
+        CanvasWarning = [Windows.SystemColors]::WindowTextBrush
     }
     foreach ($name in $colors.Keys) { $window.Resources[$name] = $colors[$name] }
 } else {
@@ -95,7 +98,8 @@ if ([Windows.SystemParameters]::HighContrast) {
         if ($theme.id -eq 'windows' -and $theme.lightColors) {
             try {
                 $appsLight = (Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name 'AppsUseLightTheme' -ErrorAction SilentlyContinue).AppsUseLightTheme
-                if ($appsLight -eq 1) { $colorString = $theme.lightColors }
+                # Windows leaves the value out until the mode is changed; missing means light.
+                if ($appsLight -ne 0) { $colorString = $theme.lightColors }
             } catch {}
         }
         $c = ($colorString -split ' ') | ForEach-Object { [Windows.Media.ColorConverter]::ConvertFromString('#' + $_) }
@@ -128,7 +132,14 @@ if ([Windows.SystemParameters]::HighContrast) {
         } else {
             [Windows.Media.Color]::FromRgb(255, 255, 255)
         }
+        # Brick puts cream cards on a blue window, so window text needs its own colours (as in the widget).
+        $brick = $theme.id -eq 'brick'
+        $canvasInkCol = if ($brick) { [Windows.Media.Color]::FromRgb(255, 246, 214) } else { $inkCol }
+        $canvasMutedCol = if ($brick) { [Windows.Media.Color]::FromRgb(222, 235, 255) } else { $mutedCol }
         $map = @{
+            CanvasInk = $canvasInkCol
+            CanvasMuted = $canvasMutedCol
+            CanvasWarning = if ($brick) { $accentCol } else { $warnCol }
             Canvas    = $canvasCol
             Surface   = $surfaceCol
             Hover     = $hoverCol
@@ -153,17 +164,16 @@ if ([Windows.SystemParameters]::HighContrast) {
         if ($theme.font -and ([Windows.Media.Fonts]::SystemFontFamilies | Where-Object { $_.Source -eq $theme.font })) {
             $window.FontFamily = [Windows.Media.FontFamily]::new($theme.font)
         }
-        $isDarkTheme = (Get-Luminance $canvasCol) -lt 0.35
-        if ($isDarkTheme) {
-            $window.Add_SourceInitialized({
-                try {
-                    Add-Type -Namespace Win32 -Name Dwm -MemberDefinition '[System.Runtime.InteropServices.DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int val, int size);' -ErrorAction SilentlyContinue
-                    $hwnd = ([Windows.Interop.WindowInteropHelper]::new($window)).Handle
-                    $val = 1
-                    [Win32.Dwm]::DwmSetWindowAttribute($hwnd, 20, [ref]$val, 4) | Out-Null
-                } catch {}
-            })
-        }
+        $caption = @{ Dark = (Get-Luminance $canvasCol) -lt 0.35; Back = $canvasCol; Text = $canvasInkCol }
+        # The same soft accent glow the widget has in its top-left corner.
+        $glow = [Windows.Media.RadialGradientBrush]::new(
+            [Windows.Media.Color]::FromArgb(41, $accentCol.R, $accentCol.G, $accentCol.B),
+            [Windows.Media.Color]::FromArgb(0, $accentCol.R, $accentCol.G, $accentCol.B))
+        $glow.Center = $glow.GradientOrigin = [Windows.Point]::new(0.12, -0.06)
+        $glow.RadiusX = 0.7
+        $glow.RadiusY = 0.36
+        $glow.Freeze()
+        $window.Resources['Glow'] = $glow
     }
 }
 $window.Height = [Math]::Min($window.Height, [Windows.SystemParameters]::WorkArea.Height - 16)
@@ -393,10 +403,13 @@ public static class QuotaDeskSettingsWindow
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wp, IntPtr lp);
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
-    public static void SetDarkCaption(IntPtr hwnd)
+    // Colours are COLORREF (0x00BBGGRR). Windows 10 ignores the two colour attributes.
+    public static void SetCaption(IntPtr hwnd, bool dark, int background, int text)
     {
-        int enabled = 1;
+        int enabled = dark ? 1 : 0;
         DwmSetWindowAttribute(hwnd, 20, ref enabled, sizeof(int));
+        DwmSetWindowAttribute(hwnd, 35, ref background, sizeof(int));
+        DwmSetWindowAttribute(hwnd, 36, ref text, sizeof(int));
     }
 
     public static void ShowExisting()
@@ -429,9 +442,10 @@ public static class QuotaDeskSettingsWindow
 '@
 
 $window.Add_SourceInitialized({
-    if (![Windows.SystemParameters]::HighContrast) {
+    if ($caption) {
         $handle = [Windows.Interop.WindowInteropHelper]::new($window).Handle
-        [QuotaDeskSettingsWindow]::SetDarkCaption($handle)
+        $back, $text = foreach ($col in $caption.Back, $caption.Text) { [int]$col.R + 256 * [int]$col.G + 65536 * [int]$col.B }
+        [QuotaDeskSettingsWindow]::SetCaption($handle, $caption.Dark, $back, $text)
     }
 })
 $cancel.Add_Click({ $window.Close() })
