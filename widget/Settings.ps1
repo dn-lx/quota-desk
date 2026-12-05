@@ -176,12 +176,14 @@ $cancel = $window.FindName('Cancel')
 $status = $window.FindName('Status')
 $count = $window.FindName('ProviderCount')
 $mini = $window.FindName('ShowMini')
+$taskbar = $window.FindName('ShowTaskbar')
 $tray = $window.FindName('ShowTray')
 $initialViews = $null
 if (!$SmokeTest) {
     try { $initialViews = Get-Content -LiteralPath $viewPath -Raw | ConvertFrom-Json } catch {}
 }
 $mini.IsChecked = [bool]$initialViews.mini
+$taskbar.IsChecked = [bool]$initialViews.taskbar
 $tray.IsChecked = [bool]$initialViews.tray
 $window.FindName('ProviderGuide').Add_Click({
     Start-Process 'https://github.com/kunchenguid/quota-axi#readme'
@@ -286,7 +288,8 @@ function Update-Selection {
     $count.Text = "$($chosen.Count) selected"
     $original = @($providerNames | Where-Object { $_ -in $initialProviders })
     $selectionChanged = ($chosen -join [char]0) -cne ($original -join [char]0)
-    $viewsChanged = ($mini.IsChecked -ne [bool]$initialViews.mini) -or ($tray.IsChecked -ne [bool]$initialViews.tray)
+    $viewsChanged = ($mini.IsChecked -ne [bool]$initialViews.mini) -or
+        ($tray.IsChecked -ne [bool]$initialViews.tray) -or ($taskbar.IsChecked -ne [bool]$initialViews.taskbar)
     $save.IsEnabled = $FirstRun -or $selectionChanged -or $viewsChanged
     $status.Text = if ($chosen.Count -eq 0) { 'Choose a provider to show usage on the widget.' } else { '' }
 }
@@ -295,7 +298,7 @@ foreach ($check in $checks.Values) {
     $check.Add_Checked({ Update-Selection })
     $check.Add_Unchecked({ Update-Selection })
 }
-foreach ($toggle in @($mini, $tray)) {
+foreach ($toggle in @($mini, $tray, $taskbar)) {
     $toggle.Add_Checked({ Update-Selection })
     $toggle.Add_Unchecked({ Update-Selection })
 }
@@ -314,9 +317,15 @@ if ($SmokeTest) {
         $tabControl.SelectedIndex = $index
         if ($tabControl.SelectedIndex -ne $index) { throw "Settings tab $index could not be selected." }
     }
-    foreach ($toggle in @($mini, $tray)) {
+    if ($taskbar.IsChecked -or $taskbar.IsEnabled) { throw 'Taskbar placement must default to off and be disabled with the mini widget off.' }
+    foreach ($toggle in @($mini, $tray, $taskbar)) {
+        if ($toggle -eq $taskbar) {
+            $mini.IsChecked = $true
+            if (!$taskbar.IsEnabled) { throw 'Enabling the mini widget did not enable taskbar placement.' }
+        }
         $previous = $toggle.IsChecked
         $toggle.IsChecked = -not $previous
+        if ($toggle -eq $taskbar) { $mini.IsChecked = $false }
         if (!$save.IsEnabled) { throw 'Changing a Desktop toggle did not enable Save.' }
         $toggle.IsChecked = $previous
         if ($save.IsEnabled) { throw 'Reverting a Desktop toggle did not reset Save.' }
@@ -447,7 +456,7 @@ $save.Add_Click({
         # Closing the widget saves its latest position and theme.
         $enabled = @(Get-SelectedProviders) + $unknownProviders
         Save-Selection $enabled
-        Write-Preferences @{ mini = [bool]$mini.IsChecked; tray = [bool]$tray.IsChecked } $viewPath
+        Write-Preferences @{ mini = [bool]$mini.IsChecked; tray = [bool]$tray.IsChecked; taskbar = [bool]$taskbar.IsChecked } $viewPath
         & "$PSScriptRoot/Launch.ps1"
         $window.Close()
     } catch {

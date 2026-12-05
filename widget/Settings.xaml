@@ -217,11 +217,20 @@
                         <Border Style="{StaticResource Card}" Margin="0,0,0,12">
                             <StackPanel>
                                 <CheckBox x:Name="ShowMini" Style="{StaticResource Provider}"
-                                          AutomationProperties.Name="Floating mini widget"
-                                          AutomationProperties.HelpText="A floating strip with provider gauges that stays on top.">
+                                          AutomationProperties.Name="Mini widget"
+                                          AutomationProperties.HelpText="Shows provider gauges in a floating strip or on the taskbar.">
                                     <StackPanel>
-                                        <TextBlock Text="Floating mini widget"/>
-                                        <TextBlock Text="A floating strip with provider gauges that stays on top." Style="{StaticResource SmallHint}"/>
+                                        <TextBlock Text="Mini widget"/>
+                                        <TextBlock Text="Shows provider gauges in a floating strip or on the taskbar." Style="{StaticResource SmallHint}"/>
+                                    </StackPanel>
+                                </CheckBox>
+                                <CheckBox x:Name="ShowTaskbar" Style="{StaticResource Provider}"
+                                          IsEnabled="{Binding IsChecked, ElementName=ShowMini}"
+                                          AutomationProperties.Name="Show on the taskbar"
+                                          AutomationProperties.HelpText="Places the mini widget at the right end of the taskbar.">
+                                    <StackPanel>
+                                        <TextBlock Text="Show on the taskbar"/>
+                                        <TextBlock Text="Places the mini widget at the right end of the taskbar." Style="{StaticResource SmallHint}"/>
                                     </StackPanel>
                                 </CheckBox>
                                 <CheckBox x:Name="ShowTray" Style="{StaticResource Provider}" Uid="last"

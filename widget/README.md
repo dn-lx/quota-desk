@@ -8,7 +8,7 @@ Select the gear to choose providers. The launcher always opens the Tauri widget;
 
 Select **Style** to choose from 17 themes. The chooser opens in a centered window. Hover or use the keyboard to preview on the widget, then select a style to apply it.
 
-In **Settings → Desktop**, enable **Show mini widget** for a floating strip, **Show system tray icon** for access near the clock, or both. Drag the strip from its background to move it. Each ring wraps around a provider logo and shows the highest reported percentage used. A warning dot marks stale usage, and a dash marks an unavailable reading. Select the tray icon for a list of providers with usage bars, reset countdowns, and reading status.
+In **Settings → Desktop**, enable **Mini widget** for a floating strip, **System tray icon** for access near the clock, or both. Drag anywhere on the floating strip to move it, or enable **Show on the taskbar** to place it just left of the notification area. Click a provider to open Quota Desk. The mini widget and tray panel show each provider's highest-used weekly quota, or its highest-used quota overall when there is no weekly window. Tooltips list every limit, and a warning dot marks stale usage or another limit at 100%. A dash marks an unavailable reading. Select the tray icon for usage bars, reset countdowns, and reading status.
 
 Each meter shows the percentage used and its reset timing. Exact reset times use your Windows time zone. Leave the widget open for updates every five minutes, or select **Refresh**.
 

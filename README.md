@@ -6,7 +6,7 @@ Quota Desk is a Windows desktop widget for checking AI subscription usage and re
 
 Get the **Windows 11 x64 setup** from [GitHub Releases](https://github.com/dn-lx/quota-desk/releases). Run the setup file, then open Quota Desk from Start. Setup includes the quota reader and its runtime. Connect your chosen accounts through their provider apps. The first release is an unsigned preview.
 
-Open **Settings → Desktop** to enable the floating mini widget, the icon near the taskbar clock, or both. The mini gauge shows the highest reported usage for each selected provider. Hover over a gauge or focus it with the keyboard to see which limit it represents.
+Open **Settings → Desktop** to enable the **Mini widget**, the **System tray icon**, or both. Drag anywhere on the floating mini widget or enable **Show on the taskbar** to place it near the clock. Each gauge shows the provider's highest-used weekly quota, or its highest-used quota overall when no weekly quota is available. Hover over a gauge or focus it with the keyboard to see all reported limits and reset countdowns.
 
 ## Run from source
 

@@ -1,4 +1,4 @@
-param([string]$PreviewDirectory)
+param([string]$PreviewDirectory, [switch]$DefineOnly)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase,System.Xaml,System.Web.Extensions,System.Windows.Forms,System.Drawing
 $references = @(
@@ -13,6 +13,7 @@ $references = @(
     'System.Core.dll'
 ) | Select-Object -Unique
 Add-Type -Path "$PSScriptRoot/Companion.cs" -ReferencedAssemblies $references
+if ($DefineOnly) { return }
 if ($PreviewDirectory) {
     $output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($PreviewDirectory)
     [QuotaDesk.Companion]::Preview($PSScriptRoot, $output)

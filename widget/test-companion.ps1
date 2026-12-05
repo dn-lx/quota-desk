@@ -1,0 +1,46 @@
+$ErrorActionPreference = 'Stop'
+& "$PSScriptRoot/Companion.ps1" -DefineOnly
+
+function Assert-Companion($Condition, $Message) {
+    if (!$Condition) { throw $Message }
+}
+
+$serializer = [Web.Script.Serialization.JavaScriptSerializer]::new()
+$fixture = @'
+{"Cards":[
+  {"Name":"Codex","Windows":[{"Label":"5-hour session","Kind":"session","Used":51},{"Label":"Weekly","Kind":"WEEKLY","Used":21}]},
+  {"Name":"Antigravity","Windows":[{"Kind":"weekly","Used":21},{"Kind":"Weekly","Used":33},{"Kind":"session","Used":100}]},
+  {"Name":"Copilot","Windows":[{"Kind":"monthly","Used":14},{"Kind":"monthly","Used":62}]},
+  {"Name":"No data","Windows":[]}
+]}
+'@
+$snapshot = $serializer.Deserialize($fixture, [QuotaDesk.Companion+Snapshot])
+Assert-Companion ([QuotaDesk.Companion]::SelectReading($snapshot.Cards[0].Windows).Used -eq 21) 'Weekly must take precedence over a higher 5-hour limit.'
+Assert-Companion ([QuotaDesk.Companion]::SelectReading($snapshot.Cards[1].Windows).Used -eq 33) 'The highest weekly usage must win.'
+Assert-Companion ([QuotaDesk.Companion]::SelectReading($snapshot.Cards[2].Windows).Used -eq 62) 'Without weekly readings, the highest usage must win.'
+Assert-Companion ($null -eq [QuotaDesk.Companion]::SelectReading($snapshot.Cards[3].Windows)) 'An empty list must have no selected reading.'
+Assert-Companion ($null -eq [QuotaDesk.Companion]::SelectReading($null)) 'Missing windows must have no selected reading.'
+
+$screen = [Drawing.Rectangle]::FromLTRB(0, 0, 1920, 1080)
+$taskbar = [Drawing.Rectangle]::FromLTRB(0, 1032, 1920, 1080)
+$notification = [Drawing.Rectangle]::FromLTRB(1641, 1032, 1920, 1080)
+$size = [Drawing.Size]::new(220, 40)
+$position = [QuotaDesk.Companion]::TaskbarPosition($taskbar, $notification, $size, $screen)
+Assert-Companion ($null -ne $position) 'Expected to dock on the horizontal taskbar.'
+$placed = [Drawing.Rectangle]::new($position, $size)
+Assert-Companion ($taskbar.Contains($placed) -and $placed.Right -le 1641 -and $placed.Top -eq 1036) 'Expected a centred strip just before the notification area.'
+$vertical = [Drawing.Rectangle]::FromLTRB(1872, 0, 1920, 1080)
+$verticalNotification = [Drawing.Rectangle]::FromLTRB(1872, 900, 1920, 1080)
+Assert-Companion ($null -eq [QuotaDesk.Companion]::TaskbarPosition($vertical, $verticalNotification, $size, $screen)) 'A vertical taskbar must fall back to floating.'
+Assert-Companion ($null -eq [QuotaDesk.Companion]::TaskbarPosition($taskbar, [Drawing.Rectangle]::Empty, $size, $screen)) 'A missing notification area must fall back to floating.'
+$offscreen = [Drawing.Rectangle]::FromLTRB(0, 1078, 1920, 1126)
+$offscreenNotification = [Drawing.Rectangle]::FromLTRB(1641, 1078, 1920, 1126)
+Assert-Companion ($null -eq [QuotaDesk.Companion]::TaskbarPosition($offscreen, $offscreenNotification, $size, $screen)) 'An off-screen taskbar must have no visible dock position.'
+
+$legacy = $serializer.Deserialize('{"mini":true,"tray":false}', [QuotaDesk.Companion+Options])
+Assert-Companion (!$legacy.taskbar) 'Older view options must default taskbar placement to off.'
+$options = $serializer.Deserialize('{"mini":true,"tray":true,"taskbar":true}', [QuotaDesk.Companion+Options])
+$options.mini = !$options.mini
+$roundTrip = $serializer.Deserialize($serializer.Serialize($options), [QuotaDesk.Companion+Options])
+Assert-Companion (!$roundTrip.mini -and $roundTrip.tray -and $roundTrip.taskbar) 'Toggling mini must preserve taskbar and tray preferences.'
+'Companion checks passed.'
