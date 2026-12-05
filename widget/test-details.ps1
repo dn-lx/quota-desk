@@ -75,6 +75,66 @@ foreach ($key in @('Plan','Source','RefreshedAt','Credits')) {
 }
 Assert-Equal $cards[1].Source '' 'Non-string Source'
 
+# Invalid types and out-of-range values fall back to the empty defaults.
+$badJson = @'
+{
+  "providers": [{
+    "provider": "codex", "plan": 5, "credits": {"remaining": "7"},
+    "windows": [
+      {"id": "five_hour", "percentRemaining": 50, "windowSeconds": "18000",
+       "pace": {"burnMultiple": "fast", "elapsedPercent": "40", "projectedExhaustedAt": 20261205,
+                "status": 7}},
+      {"id": "weekly", "percentRemaining": 50, "windowSeconds": -5,
+       "pace": {"burnMultiple": -1, "elapsedPercent": 101, "projectedExhaustedAt": "not a date",
+                "status": "sideways"}},
+      {"id": "monthly", "percentRemaining": 50, "windowSeconds": 0,
+       "pace": {"elapsedPercent": -1, "projectedExhaustedAt": "1970-01-01T00:00:00Z"}}
+    ]
+  }]
+}
+'@
+$bad = @(ConvertTo-WidgetQuota (ConvertFrom-Json -InputObject $badJson))[0]
+Assert-Equal $bad.Plan '' 'Invalid Plan'
+Assert-Equal $bad.Credits '' 'Invalid Credits'
+Assert-Equal $bad.Windows.Count 3 'Invalid window count'
+foreach ($badWindow in $bad.Windows) {
+    Assert-Equal $badWindow.WindowSeconds 0 'Invalid WindowSeconds'
+    Assert-Equal $badWindow.BurnMultiple $null 'Invalid BurnMultiple'
+    Assert-Equal $badWindow.ElapsedPercent $null 'Invalid ElapsedPercent'
+    Assert-Equal $badWindow.RunsOutAt '' 'Invalid RunsOutAt'
+    Assert-Equal $badWindow.PaceStatus '' 'Invalid PaceStatus'
+}
+
+# Get-QuotaReading with stub commands: a fresh agy reading skips the direct agy call.
+. "$PSScriptRoot/../scripts/lib/orchestra.ps1"
+$savedPath = $env:Path
+$savedTools = $env:ORCH_TOOLS_DIR
+$stubDir = Join-Path ([IO.Path]::GetTempPath()) ('quota-stubs-' + [guid]::NewGuid().ToString('N'))
+try {
+    New-Item -ItemType Directory -Path $stubDir | Out-Null
+    $marker = Join-Path $stubDir 'agy.called'
+    Set-Content -LiteralPath "$stubDir\quota-axi.cmd" -Encoding ASCII -Value @('@echo off', 'type "%~dp0reading.json"')
+    Set-Content -LiteralPath "$stubDir\agy.cmd" -Encoding ASCII -Value @('@echo off', 'echo called>>"%~dp0agy.called"')
+    $env:Path = "$stubDir;$savedPath"
+    Remove-Item Env:\ORCH_TOOLS_DIR -ErrorAction SilentlyContinue
+    $cases = @(
+        @{ Name = 'fresh'; Called = $false; Json = '{"providers":[{"provider":"agy","state":{"status":"fresh","stale":false},"windows":[{"id":"gemini_5h","percentRemaining":50}]}]}' },
+        @{ Name = 'stale'; Called = $true; Json = '{"providers":[{"provider":"agy","state":{"status":"fresh","stale":true},"windows":[{"id":"gemini_5h","percentRemaining":50}]}]}' },
+        @{ Name = 'missing'; Called = $true; Json = '{"providers":[]}' }
+    )
+    foreach ($case in $cases) {
+        Remove-Item -LiteralPath $marker -ErrorAction SilentlyContinue
+        Set-Content -LiteralPath "$stubDir\reading.json" -Encoding ASCII -Value $case.Json
+        $result = Get-QuotaReading @('agy') '' ''
+        Assert-Equal ([bool](Test-Path -LiteralPath $marker)) $case.Called "Direct agy call for $($case.Name) reading"
+        if ($null -eq $result) { throw "No reading returned for $($case.Name) agy reading" }
+    }
+} finally {
+    $env:Path = $savedPath
+    if ($null -ne $savedTools) { $env:ORCH_TOOLS_DIR = $savedTools } else { Remove-Item Env:\ORCH_TOOLS_DIR -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $stubDir) { Remove-Item -LiteralPath $stubDir -Recurse -Force }
+}
+
 # Exercise the reader and cache JSON depths with 15 fully populated providers.
 $catalog = Get-Content -LiteralPath "$PSScriptRoot/providers.json" -Raw | ConvertFrom-Json
 $script:Providers = [ordered]@{}

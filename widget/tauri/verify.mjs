@@ -169,6 +169,12 @@ try {
   assert.equal(await page.locator('.provider[data-provider="Claude"] .quota.warn .reset').textContent(),'-');
   await page.goto(new URL('?fixture=empty',target).href);
   assert.equal(await hero.isVisible(),false);
+  await page.goto(new URL('?fixture=unavailable',target).href);
+  const codexCard = page.locator('.provider[data-provider="Codex / ChatGPT"]');
+  assert.equal(await codexCard.getByText('Usage unavailable',{exact:true}).count(),1);
+  await page.evaluate(()=>{ window.openedSignIn = undefined; });
+  await codexCard.getByRole('button',{name:'Sign in to Codex / ChatGPT',exact:true}).click();
+  assert.equal(await page.evaluate(()=>window.openedSignIn),signIns.codex.url);
 
   await page.setViewportSize({width:440,height:1000});
   await page.goto(new URL('?fixture=catalog',target).href);

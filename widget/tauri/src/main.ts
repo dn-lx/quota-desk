@@ -107,6 +107,9 @@ const fixture: Provider[] = [
 ];
 if (fixtureMode === 'stale') fixture.forEach(provider=>{ provider.Status = 'Stale reading'; });
 if (fixtureMode === 'empty') fixture.forEach(provider=>{ provider.Windows = []; });
+if (fixtureMode === 'unavailable') {
+  fixture.forEach(provider=>{ provider.Status = 'Usage unavailable'; provider.Windows = []; });
+}
 if (fixtureMode === 'catalog') {
   for (const Name of Object.keys(catalog)) {
     if (!names.includes(Name)) fixture.push({Name,Status:'Sign in to read usage',Windows:[]});
@@ -294,7 +297,7 @@ function renderProviders() {
       header.append(reset);
     }
     const action = signInActions[providerIds[provider.Name]];
-    const signIn = action && /sign in/i.test(provider.Status) ? element('button','sign-in') : undefined;
+    const signIn = action && (/sign in/i.test(provider.Status) || unavailable(provider)) ? element('button','sign-in') : undefined;
     if (signIn) {
       configureSignIn(signIn,provider);
       signIn.title = provider.Status;
@@ -354,6 +357,10 @@ function renderProviders() {
   }
   if (details.open) renderDetails();
   renderTimes();
+}
+
+function unavailable(provider: Provider) {
+  return provider.Windows.length === 0 && /^usage unavailable$/i.test(provider.Status.trim());
 }
 
 function findTrigger(name: string) {
@@ -524,8 +531,11 @@ function renderDetails() {
     }
     container.append(renderDetailQuota(quota,Boolean(group)));
   }
-  if (!provider.Windows.length) quotas.append(element('p','details-empty','No quota windows available.'));
   const action = signInActions[providerIds[provider.Name]];
+  if (!provider.Windows.length) {
+    quotas.append(element('p','details-empty',action && unavailable(provider)
+      ? 'No usage could be read. Sign in or press Refresh now.' : 'No quota windows available.'));
+  }
   byId('details-sign-in').hidden = !action;
   const hint = byId('sign-in-hint');
   hint.hidden = !action?.hint;
