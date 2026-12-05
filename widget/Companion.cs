@@ -715,6 +715,14 @@ namespace QuotaDesk
                 .FirstOrDefault();
         }
 
+        // Antigravity also reports a Claude+GPT pool; the strip and tray show its Gemini quota only.
+        public static Reading[] CompactReadings(string provider, Reading[] windows)
+        {
+            var readings = windows ?? new Reading[0];
+            if (provider != "Antigravity") return readings;
+            return readings.Where(reading => (reading.Label ?? "").StartsWith("Gemini / ", StringComparison.Ordinal)).ToArray();
+        }
+
         private static FrameworkElement BuildPanel(string root, Theme theme, Card[] cards, Action open, Action settings,
             bool mini, bool windowsLight, double taskbarHeight)
         {
@@ -756,7 +764,7 @@ namespace QuotaDesk
             int extraProvider = Defaults.Length;
             foreach (var card in cards)
             {
-                var windows = card.Windows ?? new Reading[0];
+                var windows = CompactReadings(card.Name, card.Windows);
                 var peak = SelectReading(windows);
                 int provider = Array.IndexOf(Defaults, card.Name);
                 if (provider < 0) provider = extraProvider++;

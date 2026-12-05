@@ -21,6 +21,17 @@ Assert-Companion ([QuotaDesk.Companion]::SelectReading($snapshot.Cards[2].Window
 Assert-Companion ($null -eq [QuotaDesk.Companion]::SelectReading($snapshot.Cards[3].Windows)) 'An empty list must have no selected reading.'
 Assert-Companion ($null -eq [QuotaDesk.Companion]::SelectReading($null)) 'Missing windows must have no selected reading.'
 
+$pools = $serializer.Deserialize(@'
+{"Cards":[{"Name":"Antigravity","Windows":[
+  {"Label":"Gemini / 5-hour","Kind":"session","Used":8},{"Label":"Gemini / weekly","Kind":"weekly","Used":3},
+  {"Label":"Claude and GPT / 5-hour","Kind":"session","Used":0},{"Label":"Claude and GPT / weekly","Kind":"weekly","Used":61}]},
+ {"Name":"Antigravity","Windows":[{"Label":"Claude and GPT / weekly","Kind":"weekly","Used":61}]}]}
+'@, [QuotaDesk.Companion+Snapshot])
+$gemini = [QuotaDesk.Companion]::CompactReadings('Antigravity', $pools.Cards[0].Windows)
+Assert-Companion ($gemini.Count -eq 2 -and [QuotaDesk.Companion]::SelectReading($gemini).Used -eq 3) 'Antigravity must show Gemini quota only.'
+Assert-Companion ([QuotaDesk.Companion]::CompactReadings('Antigravity', $pools.Cards[1].Windows).Count -eq 0) 'Without a Gemini reading, Antigravity must show none.'
+Assert-Companion ([QuotaDesk.Companion]::CompactReadings('Claude', $pools.Cards[0].Windows).Count -eq 4) 'Other providers must keep every reading.'
+
 $screen = [Drawing.Rectangle]::FromLTRB(0, 0, 1920, 1080)
 $taskbar = [Drawing.Rectangle]::FromLTRB(0, 1032, 1920, 1080)
 $notification = [Drawing.Rectangle]::FromLTRB(1641, 1032, 1920, 1080)
