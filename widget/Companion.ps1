@@ -14,7 +14,8 @@ $references = @(
 ) | Select-Object -Unique
 Add-Type -Path "$PSScriptRoot/Companion.cs" -ReferencedAssemblies $references
 if ($PreviewDirectory) {
-    [QuotaDesk.Companion]::Preview($PSScriptRoot, $PreviewDirectory)
+    $output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($PreviewDirectory)
+    [QuotaDesk.Companion]::Preview($PSScriptRoot, $output)
     return
 }
 $mutex = [Threading.Mutex]::new($false, 'Local\QuotaDeskCompanion')

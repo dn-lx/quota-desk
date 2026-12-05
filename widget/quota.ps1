@@ -44,12 +44,14 @@ function ConvertTo-WidgetQuota($Reading) {
 
                 $reset = [DateTimeOffset]::MinValue
                 $resetText = 'Reset time unavailable'
+                $resetsAt = ''
                 if ([DateTimeOffset]::TryParse([string]$window.resetsAt,
                         [Globalization.CultureInfo]::InvariantCulture,
-                        [Globalization.DateTimeStyles]::AssumeLocal, [ref]$reset)) {
+                        [Globalization.DateTimeStyles]::AssumeLocal, [ref]$reset) -and $reset.Year -gt 1971) {
                     $resetText = 'Resets ' + $reset.ToLocalTime().ToString('ddd d MMM, HH:mm')
+                    $resetsAt = $reset.ToUniversalTime().ToString('o')
                 }
-                [pscustomobject]@{ Label = $label; Kind = [string]$window.kind; Used = 100 - $remaining; Reset = $resetText }
+                [pscustomobject]@{ Label = $label; Kind = [string]$window.kind; Used = 100 - $remaining; Reset = $resetText; ResetsAt = $resetsAt }
             }
         )
         $status = if (!$windows.Count) {

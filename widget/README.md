@@ -8,9 +8,9 @@ Select the gear to change the interface or choose providers. The launcher opens 
 
 Select **Style** to choose from 17 themes. In the Tauri interface the chooser opens in a centered window. Hover or use the keyboard to preview on the widget, then select a style to apply it. Quota Desk remembers your choice when you switch interfaces.
 
-In **Settings → Desktop**, enable **Show mini widget** for a floating strip, **Show system tray icon** for access near the clock, or both. Drag the strip from its background to move it. Each gauge shows the highest reported usage for that provider. A ring marks stale usage. A dash marks an unavailable reading.
+In **Settings → Desktop**, enable **Show mini widget** for a floating strip, **Show system tray icon** for access near the clock, or both. Drag the strip from its background to move it. Each ring wraps around a provider logo and shows the highest reported percentage used. A warning dot marks stale usage, and a dash marks an unavailable reading. Select the tray icon for a list of providers with usage bars, reset countdowns, and reading status.
 
-Five-hour windows use solid lines and weekly windows use dashed lines. Each meter shows the percentage used and its reset time in your Windows time zone. Leave the widget open for updates every five minutes, or select **Refresh**.
+Each meter shows the percentage used and its reset timing. Exact reset times use your Windows time zone. Leave the widget open for updates every five minutes, or select **Refresh**.
 
 In Tauri, select a provider card to see remaining quota, reset times and connection status. Select **Sign in** to open the provider's browser sign-in, local client flow or setup guide. If the provider requires a local client or API key, follow the instructions in the details panel, then select **Refresh**. If a refresh fails, the widget keeps the earlier reading and shows when it was last checked.
 

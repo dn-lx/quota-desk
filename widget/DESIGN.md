@@ -1,10 +1,12 @@
 # Quota Desk design
 
-The full widget gives the Quota Desk heading visual weight and aligns the toolbar with the right edge. Each provider has a logo, a distinct heading, and an aligned numeric column with the reset below the percentage. Solid meters represent 5-hour windows and segmented meters represent weekly windows. Keep both Antigravity model groups in 5-hour, then weekly order.
+The full widget gives the Quota Desk heading visual weight and aligns the toolbar with the right edge. Each provider has a logo and a distinct heading. Align window names, usage meters, percentages, and reset timing, and keep both Antigravity model groups in 5-hour, then weekly order.
 
-All editions expose the same 16 themes. Use the same theme names in persisted preferences and Style galleries. Treat each miniature Style preview as a sample of the theme's surface, mark, and meters.
+All editions expose the same 17 themes. Use the same theme names in persisted preferences and Style galleries. Treat each miniature Style preview as a sample of the theme's surface, mark, and meters.
 
-The floating strip and tray panel share the same reading and light or dark material. Keep each cell to a provider mark and a segmented semicircle. The strongest reported usage sets the fill. The tooltip and accessible name identify the reading and its reset. A hollow dot marks a stale value and an empty arc with a dash marks an unavailable value.
+The floating pill shows a 34px ring around each provider logo, with the highest percentage used beside it. Dim out-of-date values and arcs and add a warning dot to the ring. An unavailable reading shows an empty ring and a dash.
+
+The 320px tray panel gives each provider a logo badge, name, 4px meter, and right-aligned percentage. Show the highest-used window's short name and countdown beneath the meter, with an Out of date prefix when stale or the provider status when usage is unavailable. The list scrolls when needed. Both views use the active theme and keep full window names, reset details, and status in tooltips and accessible names.
 
 ## Settings
 

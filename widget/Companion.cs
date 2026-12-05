@@ -5,11 +5,12 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -26,17 +27,19 @@ namespace QuotaDesk
         public sealed class Prefs { public string style { get; set; } public string @interface { get; set; } public string[] providers { get; set; } }
         public sealed class Snapshot { public string CheckedAt { get; set; } public string AttemptedAt { get; set; } public Card[] Cards { get; set; } }
         public sealed class Card { public string Name { get; set; } public string Status { get; set; } public Reading[] Windows { get; set; } }
-        public sealed class Reading { public string Label { get; set; } public string Kind { get; set; } public double Used { get; set; } public string Reset { get; set; } }
+        public sealed class Reading { public string Label { get; set; } public string Kind { get; set; } public double Used { get; set; } public string Reset { get; set; } public string ResetsAt { get; set; } }
         public sealed class Theme
         {
             public string name { get; set; }
             public string id { get; set; }
+            public string font { get; set; }
             public string colors { get; set; }
             public string providers { get; set; }
             public string lightColors { get; set; }
             public string lightProviders { get; set; }
         }
 
+        private const string Separator = " \u00b7 ";
         private static readonly string[] Defaults = { "Codex / ChatGPT", "Claude", "Antigravity", "GitHub Copilot" };
         private static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
         private readonly string root, data;
@@ -49,7 +52,9 @@ namespace QuotaDesk
         private Process reader;
         private string signature;
         private DateTime requestedAt;
+        private DateTime rebuiltAt;
         private DateTime trayDismissedAt;
+        private System.Drawing.Point trayAnchor;
         private bool moving;
 
         private Companion(string root)
@@ -78,6 +83,10 @@ namespace QuotaDesk
                 trayWindow.Hide();
             };
             trayWindow.KeyDown += (_, e) => { if (e.Key == Key.Escape) trayWindow.Hide(); };
+            trayWindow.SizeChanged += (_, __) =>
+            {
+                if (trayWindow.IsVisible) trayWindow.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(PlaceTray));
+            };
             var menu = new Forms.ContextMenuStrip();
             menu.Items.Add("Open Quota Desk", null, (_, __) => OpenMain());
             miniToggle = new Forms.ToolStripMenuItem("Show mini widget");
@@ -146,15 +155,25 @@ namespace QuotaDesk
         {
             if (trayWindow.IsVisible) { trayWindow.Hide(); return; }
             if (DateTime.UtcNow - trayDismissedAt < TimeSpan.FromMilliseconds(200)) return;
-            var cursor = Forms.Cursor.Position;
-            var screen = Forms.Screen.FromPoint(cursor);
+            trayAnchor = Forms.Cursor.Position;
             trayWindow.Show();
-            var hwnd = new WindowInteropHelper(trayWindow).Handle;
-            RectPixels rect;
-            GetWindowRect(hwnd, out rect);
-            Place(trayWindow, cursor.X - (rect.Right - rect.Left) / 2, screen.WorkingArea.Bottom - (rect.Bottom - rect.Top) - 6, screen);
+            PlaceTray();
+            var screen = Forms.Screen.FromPoint(trayAnchor);
+            var transform = PresentationSource.FromVisual(trayWindow).CompositionTarget.TransformFromDevice;
+            trayWindow.MaxHeight = (screen.WorkingArea.Height - 12) * transform.M22;
+            trayWindow.UpdateLayout();
+            PlaceTray();
             trayWindow.Activate();
             trayWindow.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+        }
+
+        private void PlaceTray()
+        {
+            if (!trayWindow.IsVisible) return;
+            var screen = Forms.Screen.FromPoint(trayAnchor);
+            RectPixels rect;
+            if (GetWindowRect(new WindowInteropHelper(trayWindow).Handle, out rect))
+                Place(trayWindow, trayAnchor.X - (rect.Right - rect.Left) / 2, screen.WorkingArea.Bottom - (rect.Bottom - rect.Top) - 6, screen);
         }
 
         private bool Update()
@@ -173,9 +192,11 @@ namespace QuotaDesk
             bool windowsLight = theme.id == "windows" && IsWindowsLight();
             string revision = (snapshot == null ? "" : (snapshot.AttemptedAt ?? snapshot.CheckedAt)) +
                 "|" + stale + "|" + prefs.style + "|" + windowsLight + "|" + string.Join("|", names);
-            if (signature != revision)
+            var now = DateTime.UtcNow;
+            if (signature != revision || now - rebuiltAt >= TimeSpan.FromSeconds(58) || now < rebuiltAt)
             {
                 signature = revision;
+                rebuiltAt = now;
                 var previous = snapshot == null || snapshot.Cards == null ? new Card[0] : snapshot.Cards;
                 var cards = names.Select(name =>
                 {
@@ -184,8 +205,8 @@ namespace QuotaDesk
                     if (stale && card.Status == "Current") card.Status = "Stale reading";
                     return card;
                 }).ToArray();
-                miniWindow.Content = BuildPanel(root, theme, cards, OpenMain, OpenSettings, true, windowsLight);
-                trayWindow.Content = BuildPanel(root, theme, cards, OpenMain, OpenSettings, false, windowsLight);
+                ReplacePanel(miniWindow, BuildPanel(root, theme, cards, OpenMain, OpenSettings, true, windowsLight));
+                ReplacePanel(trayWindow, BuildPanel(root, theme, cards, OpenMain, OpenSettings, false, windowsLight));
             }
             tray.Visible = options.tray;
             miniToggle.Text = options.mini ? "Hide mini widget" : "Show mini widget";
@@ -210,7 +231,6 @@ namespace QuotaDesk
                 }
             }
 
-            var now = DateTime.UtcNow;
             if (reader != null && (reader.HasExited || now - requestedAt > TimeSpan.FromSeconds(75)))
             {
                 if (!reader.HasExited) { try { reader.Kill(); } catch (InvalidOperationException) { } }
@@ -316,86 +336,278 @@ namespace QuotaDesk
             return !Equals(setting, 0);
         }
 
-        private static FrameworkElement BuildPanel(string root, Theme theme, Card[] cards, Action open, Action settings, bool draggable, bool windowsLight)
+        private static void ReplacePanel(Window window, FrameworkElement content)
+        {
+            var previous = window.Content as Border;
+            var oldScroll = previous == null ? null : previous.Child as ScrollViewer;
+            var focused = window.IsKeyboardFocusWithin ? Keyboard.FocusedElement as Button : null;
+            window.Content = content;
+
+            var body = ((Border)content).Child;
+            var scroll = body as ScrollViewer;
+            if (oldScroll != null && scroll != null) scroll.ScrollToVerticalOffset(oldScroll.VerticalOffset);
+            if (focused == null) return;
+
+            var id = AutomationProperties.GetAutomationId(focused);
+            var rows = (Panel)(scroll == null ? body : scroll.Content);
+            var replacement = rows.Children.OfType<Button>().FirstOrDefault(button => AutomationProperties.GetAutomationId(button) == id);
+            window.UpdateLayout();
+            if (replacement != null) replacement.Focus();
+            else window.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+        }
+
+        private static FrameworkElement BuildPanel(string root, Theme theme, Card[] cards, Action open, Action settings, bool mini, bool windowsLight)
         {
             var colors = (windowsLight ? theme.lightColors ?? theme.colors : theme.colors).Split(' ').Select(ColorBrush).ToArray();
             var providerColors = (windowsLight ? theme.lightProviders ?? theme.providers : theme.providers).Split(' ').Select(ColorBrush).ToArray();
-            var cardColor = colors[1].Color;
-            bool lightCard = (cardColor.R * 299 + cardColor.G * 587 + cardColor.B * 114) > 155000;
-            var plate = ColorBrush(lightCard ? "FFFDF8" : "182331");
+            // Brick's ink, muted text and provider colors are designed for its cream card.
+            var surface = theme.id == "brick" ? colors[1] : colors[0];
+            var raised = new SolidColorBrush(Color.FromRgb(
+                Mix(colors[1].Color.R, colors[2].Color.R),
+                Mix(colors[1].Color.G, colors[2].Color.G),
+                Mix(colors[1].Color.B, colors[2].Color.B)));
+            var logoBackground = mini ? surface.Color : raised.Color;
+            string variant = logoBackground.R * 299 + logoBackground.G * 587 + logoBackground.B * 114 > 155000 ? "light" : "dark";
             var catalog = Json.Deserialize<Dictionary<string, string>>(File.ReadAllText(Path.Combine(root, "providers.json")));
-            var grid = new WrapPanel { Width = 66 * Math.Max(1, Math.Min(cards.Length, 7)) };
+
+            double radius = Radius(theme.id);
+            var buttonStyle = PanelButtonStyle(colors[6], raised, radius);
+            Panel rows = mini
+                ? (Panel)new UniformGrid { Columns = Math.Max(1, Math.Min(cards.Length, 7)) }
+                : new StackPanel();
             if (cards.Length == 0)
-                grid.Children.Add(new Button { Content = "Settings", Command = new OpenCommand(settings), MinHeight = 38 });
+            {
+                var button = new Button
+                {
+                    Style = buttonStyle, Content = "Settings", Command = new OpenCommand(settings),
+                    Foreground = colors[2], FontSize = 12.5, MinHeight = 38,
+                    HorizontalContentAlignment = HorizontalAlignment.Center, Padding = new Thickness(12, 0, 12, 0)
+                };
+                AutomationProperties.SetAutomationId(button, "Settings");
+                AutomationProperties.SetName(button, "Settings");
+                rows.Children.Add(button);
+            }
+
+            var hairline = new SolidColorBrush(colors[4].Color) { Opacity = 0.5 };
+            var now = DateTimeOffset.UtcNow;
+            int extraProvider = Defaults.Length;
             foreach (var card in cards)
             {
                 var peak = (card.Windows ?? new Reading[0]).OrderByDescending(reading => reading.Used).FirstOrDefault();
                 int provider = Array.IndexOf(Defaults, card.Name);
-                var readingColor = providerColors[provider < 0 ? 0 : provider % providerColors.Length];
-                var children = new Grid { Width = 58, Height = 50, UseLayoutRounding = true, SnapsToDevicePixels = true };
-                bool technical = theme.id == "neon" || theme.id == "hud" || theme.id == "hologram" || theme.id == "terminal";
-                children.Children.Add(new Gauge(peak == null ? -1 : peak.Used, card.Status != "Current",
-                    colors[5], peak != null && peak.Used >= 80 ? colors[7] : readingColor, colors[3], technical));
+                if (provider < 0) provider = extraProvider++;
+                bool stale = peak != null && card.Status != "Current";
+                bool warn = peak != null && peak.Used >= 80;
+                var fill = warn ? colors[7] : providerColors[provider % providerColors.Length];
+                var percent = new TextBlock
+                {
+                    Text = peak == null ? "-" : peak.Used.ToString("0.#", CultureInfo.CurrentCulture) + "%",
+                    FontSize = 12.5, FontWeight = FontWeights.SemiBold,
+                    Foreground = peak == null || peak.Used == 0 ? colors[3] : warn ? colors[7] : colors[2],
+                    VerticalAlignment = VerticalAlignment.Center, Opacity = stale ? 0.5 : 1
+                };
                 string providerId;
                 string logoPath = catalog.TryGetValue(card.Name, out providerId)
-                    ? Path.Combine(root, "logos", "variants", lightCard ? "light" : "dark", providerId + ".png") : null;
-                if (File.Exists(logoPath))
+                    ? Path.Combine(root, "logos", "variants", variant, providerId + ".png") : null;
+                var logo = ProviderLogo(logoPath, card.Name, colors[2]);
+                var reset = peak == null ? DateTimeOffset.MinValue : ParseDate(peak.ResetsAt);
+                string countdown = peak == null ? "" : Countdown(peak.Used, reset, now);
+                string details = card.Name + "\n" + card.Status;
+                if (peak != null)
                 {
-                    var image = new Image { Source = new BitmapImage(new Uri(logoPath)), Height = 17, Width = 17 };
-                    RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
-                    children.Children.Add(new Border
-                    {
-                        Width = 24, Height = 22, CornerRadius = new CornerRadius(technical ? 4 : 7),
-                        Background = plate, BorderBrush = colors[4], BorderThickness = new Thickness(1),
-                        VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center,
-                        Margin = new Thickness(0, 0, 0, 2), Child = image
-                    });
+                    string exactReset = reset.Year <= 1971 ? "Reset time unavailable" :
+                        "Resets " + reset.ToLocalTime().ToString("ddd d MMM, HH:mm", CultureInfo.CurrentCulture);
+                    details = card.Name + "\n" + percent.Text + " used" + Separator + peak.Label + "\n" +
+                        exactReset + Separator + countdown + "\n" + (stale ? "Out of date" + Separator : "") + card.Status;
+                }
+
+                FrameworkElement content;
+                if (mini)
+                {
+                    content = MiniCell(logo, percent, peak, stale, colors[5], fill, colors[7], surface);
                 }
                 else
                 {
-                    string initials = string.Concat(card.Name.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)
-                        .Take(2).Select(word => word.Substring(0, 1))).ToUpperInvariant();
-                    children.Children.Add(new TextBlock { Text = initials.Length == 0 ? "?" : initials, Foreground = colors[2], FontSize = 11,
-                        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0,0,0,5) });
+                    if (rows.Children.Count > 0) rows.Children.Add(new Border { Background = hairline, Height = 1 });
+                    string subtitle = peak == null ? card.Status :
+                        (stale ? "Out of date" + Separator : "") + ShortLabel(peak.Label) + Separator + countdown;
+                    content = TrayRow(logo, card.Name, percent, subtitle, peak, stale, fill, colors, raised, radius);
                 }
-                var style = new Style(typeof(Button));
-                var frame = new FrameworkElementFactory(typeof(Border));
-                frame.Name = "FocusFrame";
-                frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(Radius(theme.id)));
-                frame.SetValue(Border.BackgroundProperty, colors[1]);
-                frame.SetValue(Border.BorderBrushProperty, colors[4]);
-                frame.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-                var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
-                presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-                presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-                frame.AppendChild(presenter);
-                var template = new ControlTemplate(typeof(Button)) { VisualTree = frame };
-                foreach (var property in new[] { UIElement.IsMouseOverProperty, UIElement.IsKeyboardFocusedProperty })
+
+                var cell = new Button
                 {
-                    var trigger = new Trigger { Property = property, Value = true };
-                    trigger.Setters.Add(new Setter(Border.BorderBrushProperty, colors[6], "FocusFrame"));
-                    trigger.Setters.Add(new Setter(Border.BorderThicknessProperty, new Thickness(2), "FocusFrame"));
-                    template.Triggers.Add(trigger);
-                }
-                style.Setters.Add(new Setter(Control.TemplateProperty, template));
-                string details = card.Name + "\n" + (peak == null ? card.Status :
-                    string.Format(CultureInfo.CurrentCulture, "{0:0.#}% used · {1}\n{2}\n{3}", peak.Used, peak.Label, peak.Reset, card.Status));
-                var cell = new Button { Style = style, Content = children, Width = 62, Height = 52, Margin = new Thickness(2),
-                    ToolTip = details, Command = new OpenCommand(open) };
+                    Style = buttonStyle, Content = content, ToolTip = details, Command = new OpenCommand(open),
+                    Padding = new Thickness(0),
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center
+                };
+                AutomationProperties.SetAutomationId(cell, card.Name);
                 AutomationProperties.SetName(cell, details.Replace('\n', ' '));
                 AutomationProperties.SetHelpText(cell, "Open Quota Desk");
                 ToolTipService.SetShowsToolTipOnKeyboardFocus(cell, true);
-                grid.Children.Add(cell);
+                rows.Children.Add(cell);
             }
-            return new Border { Background = colors[0], BorderBrush = colors[4], BorderThickness = new Thickness(1),
-                Padding = new Thickness(draggable ? 8 : 5, 6, draggable ? 8 : 5, 6),
-                CornerRadius = new CornerRadius(Radius(theme.id)), Child = grid };
+
+            var frame = new Border
+            {
+                Background = surface, BorderBrush = colors[4], BorderThickness = new Thickness(1),
+                Padding = mini ? new Thickness(9, 7, 9, 7) : new Thickness(12, 6, 12, 10),
+                CornerRadius = new CornerRadius(mini ? (cards.Length <= 7 ? 27 : 22) : radius),
+                Child = mini ? (UIElement)rows : new ScrollViewer
+                {
+                    Content = rows, Focusable = false, MaxHeight = 440, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                    HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+                }
+            };
+            if (!mini) frame.Width = 320;
+            TextElement.SetFontFamily(frame, new FontFamily(theme.font + ", Segoe UI"));
+            Typography.SetNumeralAlignment(frame, FontNumeralAlignment.Tabular);
+            return frame;
+        }
+
+        private static Style PanelButtonStyle(Brush accent, Brush hover, double radius)
+        {
+            var style = new Style(typeof(Button));
+            var frame = new FrameworkElementFactory(typeof(Border));
+            frame.Name = "FocusFrame";
+            frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(radius));
+            frame.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+            frame.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
+            frame.SetValue(Border.BorderThicknessProperty, new Thickness(2));
+            frame.SetBinding(Border.PaddingProperty, new System.Windows.Data.Binding("Padding")
+            {
+                RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent
+            });
+            var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+            presenter.SetBinding(FrameworkElement.HorizontalAlignmentProperty, new System.Windows.Data.Binding("HorizontalContentAlignment")
+            {
+                RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent
+            });
+            presenter.SetBinding(FrameworkElement.VerticalAlignmentProperty, new System.Windows.Data.Binding("VerticalContentAlignment")
+            {
+                RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent
+            });
+            frame.AppendChild(presenter);
+            var template = new ControlTemplate(typeof(Button)) { VisualTree = frame };
+            var hovered = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            hovered.Setters.Add(new Setter(Border.BackgroundProperty, hover, "FocusFrame"));
+            template.Triggers.Add(hovered);
+            var focused = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
+            focused.Setters.Add(new Setter(Border.BorderBrushProperty, accent, "FocusFrame"));
+            template.Triggers.Add(focused);
+            style.Setters.Add(new Setter(Control.TemplateProperty, template));
+            style.Setters.Add(new Setter(Control.FocusVisualStyleProperty, null));
+            return style;
+        }
+
+        private static FrameworkElement ProviderLogo(string path, string name, Brush ink)
+        {
+            if (File.Exists(path))
+            {
+                var image = new Image { Source = new BitmapImage(new Uri(path)), Height = 15, Width = 15 };
+                RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+                return image;
+            }
+
+            string initials = string.Concat(name.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)
+                .Take(2).Select(word => word.Substring(0, 1))).ToUpperInvariant();
+            return new TextBlock
+            {
+                Text = initials.Length == 0 ? "?" : initials, Foreground = ink, FontSize = 10,
+                FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+        }
+
+        private static FrameworkElement MiniCell(FrameworkElement logo, TextBlock percent, Reading peak, bool stale,
+            Brush track, SolidColorBrush fill, Brush warn, Brush surface)
+        {
+            var ring = new Grid { Width = 34, Height = 34 };
+            ring.Children.Add(new Gauge(peak == null ? 0 : peak.Used, stale,
+                track, new SolidColorBrush(fill.Color) { Opacity = stale ? 0.5 : 1 }, warn, surface));
+            ring.Children.Add(logo);
+            percent.Margin = new Thickness(7, 0, 0, 0);
+            var cell = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, 0, 7, 0) };
+            cell.Children.Add(ring);
+            cell.Children.Add(percent);
+            return cell;
+        }
+
+        private static FrameworkElement TrayRow(FrameworkElement logo, string name, TextBlock percent, string subtitle,
+            Reading peak, bool stale, Brush fill, SolidColorBrush[] colors, Brush raised, double radius)
+        {
+            var row = new Grid { Margin = new Thickness(0, 5, 0, 5), MinHeight = 38 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 40 });
+            row.Children.Add(new Border
+            {
+                Width = 22, Height = 22, CornerRadius = new CornerRadius(Math.Min(6, radius)),
+                VerticalAlignment = VerticalAlignment.Center, Background = raised, Child = logo
+            });
+
+            var column = new StackPanel { Margin = new Thickness(11, 0, 11, 0), VerticalAlignment = VerticalAlignment.Center };
+            column.Children.Add(new TextBlock
+            {
+                Text = name, Foreground = colors[2], FontSize = 12.5, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            var bar = new Grid { Height = 4, Margin = new Thickness(0, 4, 0, 3) };
+            bar.Children.Add(new Border { Background = colors[5], CornerRadius = new CornerRadius(2) });
+            if (peak != null && peak.Used > 0)
+            {
+                double used = Math.Min(100, peak.Used);
+                bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(used, GridUnitType.Star) });
+                bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100 - used, GridUnitType.Star) });
+                Grid.SetColumnSpan(bar.Children[0], 2);
+                bar.Children.Add(new Border { Background = fill, CornerRadius = new CornerRadius(2), Opacity = stale ? 0.5 : 1 });
+            }
+            column.Children.Add(bar);
+            column.Children.Add(new TextBlock
+            {
+                Text = subtitle, Foreground = colors[3], FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            Grid.SetColumn(column, 1);
+            row.Children.Add(column);
+            percent.TextAlignment = TextAlignment.Right;
+            Grid.SetColumn(percent, 2);
+            row.Children.Add(percent);
+            return row;
+        }
+
+        private static string Countdown(double used, DateTimeOffset reset, DateTimeOffset now)
+        {
+            if (reset.Year <= 1971) return used == 0 ? "not started" : "-";
+            var remaining = reset - now;
+            if (remaining <= TimeSpan.Zero) return "due";
+            if (remaining.TotalHours < 1) return remaining.Minutes + "m";
+            if (remaining.TotalDays < 1) return remaining.Hours + "h " + remaining.Minutes + "m";
+            return remaining.Days + "d " + remaining.Hours + "h";
+        }
+
+        private static string ShortLabel(string label)
+        {
+            switch (label)
+            {
+                case "5-hour session": return "5-hour";
+                case "Gemini / 5-hour": return "Gemini 5h";
+                case "Gemini / weekly": return "Gemini week";
+                case "Claude and GPT / 5-hour": return "Claude+GPT 5h";
+                case "Claude and GPT / weekly": return "Claude+GPT week";
+                case "Premium requests": return "Premium";
+                default: return label;
+            }
         }
 
         private static double Radius(string theme)
         {
-            if (theme == "terminal" || theme == "contrast" || theme == "hologram" || theme == "cyberpunk" || theme == "hud") return 2;
-            return theme == "cartoon" || theme == "glass" ? 13 : 7;
+            if (theme == "terminal" || theme == "contrast" || theme == "hologram" ||
+                theme == "cyberpunk" || theme == "hud" || theme == "brick") return 4;
+            if (theme == "windows") return 10;
+            return theme == "gilt" ? 6 : 14;
+        }
+
+        private static byte Mix(byte card, byte ink)
+        {
+            return (byte)Math.Round(card * 0.95 + ink * 0.05);
         }
 
         private static SolidColorBrush ColorBrush(string value)
@@ -407,15 +619,34 @@ namespace QuotaDesk
         {
             Directory.CreateDirectory(output);
             var themes = Json.Deserialize<Theme[]>(File.ReadAllText(Path.Combine(root, "themes.json")));
-            var cards = Defaults.Select((name, i) => new Card { Name = name, Status = i == 2 ? "Stale reading" : "Current",
-                Windows = new[] { new Reading { Label = new[] { "Weekly", "Weekly", "Claude + GPT / weekly", "Premium requests" }[i],
-                    Used = new[] {37, 50, 89, 89}[i], Reset = "Resets Wed 2 Dec, 04:16" } } }).ToArray();
+            var now = DateTimeOffset.UtcNow;
+            var cards = new[]
+            {
+                new Card { Name = Defaults[0], Status = "Current", Windows = new[]
+                {
+                    new Reading { Label = "5-hour session", Used = 0, ResetsAt = now.AddHours(5).ToString("o") },
+                    new Reading { Label = "Weekly", Used = 13, ResetsAt = now.AddDays(6).AddHours(1).ToString("o") }
+                } },
+                new Card { Name = Defaults[1], Status = "Stale / sign in again", Windows = new[]
+                {
+                    new Reading { Label = "Weekly", Used = 62, ResetsAt = now.AddDays(2).AddHours(18).ToString("o") }
+                } },
+                new Card { Name = Defaults[2], Status = "Current", Windows = new[]
+                {
+                    new Reading { Label = "Gemini / weekly", Used = 86, ResetsAt = now.AddDays(3).AddMinutes(1).ToString("o") }
+                } },
+                new Card { Name = Defaults[3], Status = "Current", Windows = new[]
+                {
+                    new Reading { Label = "Premium requests", Used = 0, ResetsAt = "" }
+                } }
+            };
             foreach (var theme in themes)
             foreach (bool windowsLight in theme.id == "windows" ? new[] { false, true } : new[] { false })
             foreach (int dpi in new[] { 96, 120, 144 })
+            foreach (bool mini in new[] { true, false })
             {
-                var panel = BuildPanel(root, theme, cards, () => {}, () => {}, true, windowsLight);
-                panel.Measure(new Size(450, 180));
+                var panel = BuildPanel(root, theme, cards, () => {}, () => {}, mini, windowsLight);
+                panel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                 panel.Arrange(new Rect(panel.DesiredSize));
                 panel.UpdateLayout();
                 double scale = dpi / 96.0;
@@ -424,7 +655,7 @@ namespace QuotaDesk
                 bitmap.Render(panel);
                 var encoder = new PngBitmapEncoder();
                 encoder.Frames.Add(BitmapFrame.Create(bitmap));
-                string name = theme.name + (windowsLight ? " Light" : "");
+                string name = theme.name + (windowsLight ? " Light" : "") + (mini ? "" : " Tray");
                 using (var stream = File.Create(Path.Combine(output, name + "-" + dpi + ".png"))) encoder.Save(stream);
             }
         }
@@ -441,30 +672,40 @@ namespace QuotaDesk
         private sealed class Gauge : FrameworkElement
         {
             private readonly double used;
-            private readonly bool stale, technical;
-            private readonly Brush track, fill, ink;
-            public Gauge(double used, bool stale, Brush track, Brush fill, Brush ink, bool technical)
-            { this.used = used; this.stale = stale; this.track = track; this.fill = fill; this.ink = ink; this.technical = technical; }
+            private readonly bool stale;
+            private readonly Brush track, fill, warn, surface;
+            public Gauge(double used, bool stale, Brush track, Brush fill, Brush warn, Brush surface)
+            {
+                this.used = used;
+                this.stale = stale;
+                this.track = track;
+                this.fill = fill;
+                this.warn = warn;
+                this.surface = surface;
+            }
 
             protected override void OnRender(DrawingContext dc)
             {
-                const int segments = 12;
-                var cap = technical ? PenLineCap.Flat : PenLineCap.Round;
-                var inactive = new Pen(track, 2) { StartLineCap = cap, EndLineCap = cap };
-                var active = new Pen(fill, 2.7) { StartLineCap = cap, EndLineCap = cap };
-                for (int i = 0; i < segments; i++)
+                const double radius = 15;
+                var center = new Point(17, 17);
+                dc.DrawEllipse(null, new Pen(track, 4), center, radius, radius);
+                if (used >= 100)
                 {
-                    double angle = Math.PI - (i + 0.5) * Math.PI / segments;
-                    double cos = Math.Cos(angle), sin = Math.Sin(angle);
-                    double x = 29 + cos * 20, y = 29 - sin * 20;
-                    double length = i == 0 || i == segments - 1 ? 5 : 4;
-                    dc.DrawLine(inactive, new Point(x, y), new Point(x + length * cos, y - length * sin));
-                    double fraction = Math.Min(1, used * segments / 100 - i);
-                    if (fraction > 0) dc.DrawLine(active, new Point(x, y),
-                        new Point(x + length * fraction * cos, y - length * fraction * sin));
+                    dc.DrawEllipse(null, new Pen(fill, 4), center, radius, radius);
                 }
-                if (used < 0) dc.DrawLine(new Pen(ink, 2), new Point(25, 23), new Point(33, 23));
-                else if (stale) dc.DrawEllipse(null, new Pen(ink, 1.4), new Point(29, 23), 3, 3);
+                else if (used > 0)
+                {
+                    double angle = used * Math.PI / 50;
+                    var end = new Point(center.X + radius * Math.Sin(angle), center.Y - radius * Math.Cos(angle));
+                    var arc = new StreamGeometry();
+                    using (var path = arc.Open())
+                    {
+                        path.BeginFigure(new Point(center.X, center.Y - radius), false, false);
+                        path.ArcTo(end, new Size(radius, radius), 0, used > 50, SweepDirection.Clockwise, true, false);
+                    }
+                    dc.DrawGeometry(null, new Pen(fill, 4), arc);
+                }
+                if (stale) dc.DrawEllipse(warn, new Pen(surface, 2), new Point(30, 5), 3, 3);
             }
         }
 
