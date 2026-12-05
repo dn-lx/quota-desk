@@ -18,6 +18,20 @@ $script:WindowNames = @{
     completions = 'Completions'
 }
 
+function Get-WidgetQuotaDate($Value) {
+    $date = [DateTimeOffset]::MinValue
+    if ($Value -is [string] -and [DateTimeOffset]::TryParse($Value,
+            [Globalization.CultureInfo]::InvariantCulture,
+            [Globalization.DateTimeStyles]::AssumeLocal, [ref]$date) -and $date.Year -gt 1971) {
+        return $date
+    }
+}
+
+function Test-WidgetQuotaNumber($Value) {
+    return ($Value -is [int] -or $Value -is [long] -or $Value -is [double] -or $Value -is [decimal]) -and
+        ![double]::IsNaN($Value) -and ![double]::IsInfinity($Value)
+}
+
 function ConvertTo-WidgetQuota($Reading) {
     foreach ($id in $script:Providers.Keys) {
         $provider = $Reading.providers | Where-Object { $_.provider -eq $id } | Select-Object -First 1
@@ -34,24 +48,36 @@ function ConvertTo-WidgetQuota($Reading) {
         $windows = @(
             foreach ($window in $sourceWindows) {
                 $remaining = $window.percentRemaining
-                if (($remaining -isnot [ValueType]) -or ($remaining -is [bool]) -or
-                    [double]::IsNaN($remaining) -or $remaining -lt 0 -or $remaining -gt 100) { continue }
+                if (!(Test-WidgetQuotaNumber $remaining) -or $remaining -lt 0 -or $remaining -gt 100) { continue }
 
-                $label = $script:WindowNames[[string]$window.id]
-                if (!$label) { $label = [string]$window.label }
-                if (!$label) { $label = ([string]$window.id -replace '[_-]', ' ').Trim() }
+                $windowId = if ($window.id -is [string]) { $window.id } else { '' }
+                $label = $script:WindowNames[$windowId]
+                if (!$label -and $window.label -is [string]) { $label = $window.label }
+                if (!$label) { $label = ($windowId -replace '[_-]', ' ').Trim() }
                 if (!$label) { $label = 'Usage' }
 
-                $reset = [DateTimeOffset]::MinValue
+                $reset = Get-WidgetQuotaDate $window.resetsAt
                 $resetText = 'Reset time unavailable'
                 $resetsAt = ''
-                if ([DateTimeOffset]::TryParse([string]$window.resetsAt,
-                        [Globalization.CultureInfo]::InvariantCulture,
-                        [Globalization.DateTimeStyles]::AssumeLocal, [ref]$reset) -and $reset.Year -gt 1971) {
+                if ($reset) {
                     $resetText = 'Resets ' + $reset.ToLocalTime().ToString('ddd d MMM, HH:mm')
                     $resetsAt = $reset.ToUniversalTime().ToString('o')
                 }
-                [pscustomobject]@{ Label = $label; Kind = [string]$window.kind; Used = 100 - $remaining; Reset = $resetText; ResetsAt = $resetsAt }
+                $pace = $window.pace
+                $runsOut = Get-WidgetQuotaDate $pace.projectedExhaustedAt
+                [pscustomobject]@{
+                    Label = $label
+                    Kind = if ($window.kind -is [string]) { $window.kind } else { '' }
+                    Used = 100 - $remaining
+                    Reset = $resetText
+                    ResetsAt = $resetsAt
+                    WindowSeconds = if ((Test-WidgetQuotaNumber $window.windowSeconds) -and $window.windowSeconds -gt 0) { $window.windowSeconds } else { 0 }
+                    BurnMultiple = if ((Test-WidgetQuotaNumber $pace.burnMultiple) -and $pace.burnMultiple -ge 0) { $pace.burnMultiple } else { $null }
+                    ElapsedPercent = if ((Test-WidgetQuotaNumber $pace.elapsedPercent) -and $pace.elapsedPercent -ge 0 -and $pace.elapsedPercent -le 100) { $pace.elapsedPercent } else { $null }
+                    RunsOutAt = if ($runsOut) { $runsOut.ToUniversalTime().ToString('o') } else { '' }
+                    PaceStatus = if ($pace.status -is [string] -and $pace.status -in @('ahead','behind','on_pace')) { $pace.status.ToLowerInvariant() } else { '' }
+                    Confidence = if ($pace.projectionConfidence -is [string]) { $pace.projectionConfidence } else { '' }
+                }
             }
         )
         $status = if (!$windows.Count) {
@@ -60,7 +86,22 @@ function ConvertTo-WidgetQuota($Reading) {
             if ($signIn) { 'Stale / sign in again' } else { 'Stale or unverified reading' }
         } else { 'Current' }
 
-        [pscustomobject]@{ Name = $script:Providers[$id]; Status = $status; Windows = $windows }
+        $refreshed = Get-WidgetQuotaDate $provider.state.refreshedAt
+        $credits = $provider.credits
+        $creditText = if ($credits.unlimited -is [bool] -and $credits.unlimited) { 'Unlimited' }
+            elseif (Test-WidgetQuotaNumber $credits.remaining) {
+                $unit = if ($credits.unit -is [string] -and $credits.unit.Trim()) { $credits.unit } else { 'credits' }
+                "$($credits.remaining) $unit"
+            } else { '' }
+        [pscustomobject]@{
+            Name = $script:Providers[$id]
+            Status = $status
+            Windows = $windows
+            Plan = if ($provider.plan -is [string]) { $provider.plan } else { '' }
+            Source = if ($provider.source -is [string]) { $provider.source } else { '' }
+            RefreshedAt = if ($refreshed) { $refreshed.ToUniversalTime().ToString('o') } else { '' }
+            Credits = $creditText
+        }
     }
 }
 

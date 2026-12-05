@@ -15,6 +15,8 @@
         "width": 440,
         "height": 530,
         "decorations": false,
+        "transparent": true,
+        "shadow": false,
         "resizable": false,
         "skipTaskbar": true,
         "visible": false,

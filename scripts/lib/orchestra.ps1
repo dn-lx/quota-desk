@@ -33,7 +33,7 @@ function Set-OrchestraPath {
 }
 
 function Get-QuotaReading([string[]]$Providers, [string]$NodeExecutable, [string]$ReaderScript) {
-  # One quota-axi call for the given providers, plus direct `agy -p /quota` merge when querying agy live.
+  # One quota-axi call for the given providers, with direct `agy -p /quota` as a fallback.
   # Returns the parsed JSON, or $null if both fail.
   $ErrorActionPreference = 'Continue'   # see Test-PlanPreflight
   $parsed = $null
@@ -41,14 +41,17 @@ function Get-QuotaReading([string[]]$Providers, [string]$NodeExecutable, [string
   if ($cmd -or ($NodeExecutable -and $ReaderScript)) {
     try {
       $text = if ($NodeExecutable -and $ReaderScript) {
-        & $NodeExecutable $ReaderScript --provider ($Providers -join ',') --json 2>$null | Out-String
+        & $NodeExecutable $ReaderScript --provider ($Providers -join ',') --full --json 2>$null | Out-String
       } else {
-        & $cmd.Source --provider ($Providers -join ',') --json 2>$null | Out-String
+        & $cmd.Source --provider ($Providers -join ',') --full --json 2>$null | Out-String
       }
       if ($text.Trim()) { $parsed = ($text | ConvertFrom-Json -ErrorAction Stop) }
     } catch { $parsed = $null }
   }
-  if (($Providers -contains 'agy') -and (-not $env:ORCH_TOOLS_DIR)) {
+  $freshAgy = $parsed.providers | Where-Object {
+    $_.provider -eq 'agy' -and $_.state.status -eq 'fresh' -and !$_.state.stale -and $_.windows.Count
+  }
+  if (($Providers -contains 'agy') -and !$freshAgy -and (-not $env:ORCH_TOOLS_DIR)) {
     $agyCmd = Get-Command 'agy' -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($agyCmd) {
       try {

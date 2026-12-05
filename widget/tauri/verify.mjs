@@ -19,6 +19,10 @@ try {
   const control = page.getByRole('button',{name:'Style', exact:true});
   const hero = page.locator('#tightest');
   const countdown = /^(?:\d+m|\d+h \d+m|\d+d \d+h|due)$/;
+  const backgrounds = () => page.evaluate(()=>
+    [document.documentElement,document.body].map(node=>getComputedStyle(node).backgroundColor));
+  const transparent = 'rgba(0, 0, 0, 0)';
+  assert.deepEqual(await backgrounds(),[transparent,transparent]);
   assert.equal(await page.locator('#note').evaluate(e=>e.getBoundingClientRect().width),440);
   assert.equal(await page.locator('.masthead').evaluate(e=>e.getBoundingClientRect().height),44);
   assert.equal(await page.locator('.tools button svg').count(),5);
@@ -44,6 +48,7 @@ try {
   await control.press('Enter');
   const dialog = page.getByRole('dialog',{name:'Choose a style'});
   await dialog.waitFor();
+  assert.equal(await dialog.evaluate(e=>getComputedStyle(e,'::backdrop').backgroundColor),transparent);
   assert.equal(await dialog.getByText('Hover to preview on the widget. Click to apply.').count(),1);
   assert.equal(await dialog.getByRole('button',{pressed:true,name:'Modern'}).locator('.theme-check').isVisible(),true);
   await dialog.screenshot({path:output+'/Style gallery.png'});
@@ -91,6 +96,7 @@ try {
   await page.emulateMedia({colorScheme:'light'});
   await page.locator('html[data-light=true]').waitFor({state:'attached'});
   await checkFit('Windows light');
+  assert.deepEqual(await backgrounds(),[transparent,transparent]);
   await page.setViewportSize({width:375,height:530});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   assert.ok(await page.locator('#note footer').evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight));
@@ -124,12 +130,37 @@ try {
   const details = page.getByRole('dialog',{name:'Codex / ChatGPT subscription details',exact:true});
   assert.equal(await details.getByText('100% remaining',{exact:true}).count(),1);
   assert.equal(await details.getByText('87% remaining',{exact:true}).count(),1);
+  assert.equal(await details.getByText('Plus plan',{exact:true}).count(),1);
+  assert.match(await details.locator('#details-meta').textContent(),/Checked \d{2}:\d{2} \((?:3|4) min ago\)/);
+  assert.equal(await details.getByText(/^Using 1[.,]4x faster than the window passes$/).count(),1);
+  assert.equal(await details.getByText('Should last until the reset',{exact:true}).count(),1);
+  assert.equal(await details.getByText(/^At this rate it runs out about [A-Za-z]{3} \d{2}:\d{2}, 1h 28m before the reset$/).count(),1);
+  assert.equal(await details.getByText('early estimate',{exact:true}).count(),1);
+  assert.equal(await details.getByText('Window length 7 days',{exact:true}).count(),1);
+  assert.equal(await details.locator('.elapsed-marker:not([hidden])').count(),1);
+  assert.equal(await details.getByText(/^Tightest limit: Weekly · 87% left$/).count(),1);
+  assert.equal(await details.getByText(/^Soonest reset: 5-hour session/).count(),1);
   assert.deepEqual(await details.locator('.details-reset').allTextContents(),
     await codex.locator('.reset').evaluateAll(nodes=>nodes.map(node=>node.title)));
   await details.screenshot({path:output+'/Subscription details.png'});
+  await page.setViewportSize({width:440,height:400});
+  assert.ok(await details.evaluate(e=>e.clientHeight+2===innerHeight));
+  assert.ok(await details.locator('#details-scroll').evaluate(e=>e.scrollHeight>e.clientHeight));
+  await details.getByRole('button',{name:'Refresh now',exact:true}).click();
+  assert.equal(await details.getByText('Usage refreshed.',{exact:true}).count(),1);
   await page.keyboard.press('Escape');
   assert.equal(await details.isVisible(),false);
   await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Codex / ChatGPT subscription details');
+  await antigravity.getByRole('button',{name:'Antigravity subscription details'}).press('Enter');
+  const agyDetails = page.getByRole('dialog',{name:'Antigravity subscription details',exact:true});
+  assert.deepEqual(await agyDetails.locator('.details-group > h3').allTextContents(),['Gemini','Claude+GPT']);
+  await page.keyboard.press('Escape');
+  await copilot.getByRole('button',{name:'GitHub Copilot subscription details'}).press('Enter');
+  const copilotDetails = page.getByRole('dialog',{name:'GitHub Copilot subscription details',exact:true});
+  assert.equal(await copilotDetails.locator('.elapsed-marker:not([hidden])').count(),1);
+  assert.equal(await copilotDetails.getByText('Should last until the reset',{exact:true}).count(),0);
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({width:440,height:660});
 
   await page.goto(new URL('?fixture=stale',target).href);
   assert.equal(await hero.getByRole('heading').textContent(),'Tightest limit · last known');
@@ -170,6 +201,7 @@ try {
   await page.setViewportSize({width:640,height:674});
   await page.goto(new URL('?view=styles&style=Paper',target).href);
   const chooser = page.locator('#styles-window');
+  assert.ok((await backgrounds()).every(color=>color.startsWith('rgb(')));
   assert.equal(await chooser.getByRole('heading',{name:'Styles',exact:true}).count(),1);
   assert.equal(await chooser.getByRole('button',{pressed:true}).getAttribute('aria-label'),'Paper');
   assert.equal(await chooser.locator('.theme-choice').count(),17);
