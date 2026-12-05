@@ -14,11 +14,28 @@
         <SolidColorBrush x:Key="Accent" Color="#79E3C5"/>
         <SolidColorBrush x:Key="AccentInk" Color="#102A23"/>
         <SolidColorBrush x:Key="Warning" Color="#FFC39D"/>
+        <SolidColorBrush x:Key="Hairline" Color="#80405868"/>
+        <SolidColorBrush x:Key="Track" Color="#2A3A4A"/>
+        <CornerRadius x:Key="CardRadius">12</CornerRadius>
+        <CornerRadius x:Key="RowRadius">8</CornerRadius>
 
         <Style x:Key="Heading" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-            <Setter Property="FontSize" Value="19"/>
+            <Setter Property="FontSize" Value="15"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Surface}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Hairline}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="{DynamicResource CardRadius}"/>
+            <Setter Property="Padding" Value="0,3"/>
+            <Setter Property="Margin" Value="0,0,0,16"/>
+        </Style>
+        <Style x:Key="SmallHint" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
         <Style x:Key="Hint" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
@@ -35,7 +52,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="1" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                                BorderThickness="1" CornerRadius="{DynamicResource RowRadius}" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -67,22 +84,27 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TabItem">
-                        <Border x:Name="TabFrame" BorderThickness="1,1,1,2" BorderBrush="Transparent" Background="Transparent"
-                                Padding="15,8" Margin="0,0,9,0" CornerRadius="5,5,0,0">
-                            <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
+                        <Border x:Name="TabFrame" Background="Transparent" Padding="12,8" Margin="0,0,0,2"
+                                CornerRadius="{DynamicResource RowRadius}" BorderThickness="0" BorderBrush="{DynamicResource Accent}">
+                            <Grid>
+                                <Border x:Name="Bar" Width="3" HorizontalAlignment="Left" Margin="-12,-8,0,-8" Visibility="Collapsed"
+                                        Background="{DynamicResource Accent}" CornerRadius="2,0,0,2"/>
+                                <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
+                            </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="TabFrame" Property="Background" Value="{DynamicResource Surface}"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
-                                <Setter TargetName="TabFrame" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                                <Setter TargetName="TabFrame" Property="BorderThickness" Value="0,0,0,2"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                                <Setter TargetName="TabFrame" Property="Background" Value="{DynamicResource Hover}"/>
+                                <Setter TargetName="Bar" Property="Visibility" Value="Visible"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="TabFrame" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                                <Setter TargetName="TabFrame" Property="BorderThickness" Value="1,1,1,2"/>
+                                <Setter TargetName="TabFrame" Property="BorderThickness" Value="2"/>
+                                <Setter TargetName="TabFrame" Property="Padding" Value="10,6"/>
+                                <Setter TargetName="Bar" Property="Margin" Value="-10,-6,0,-6"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -90,38 +112,42 @@
             </Setter>
         </Style>
         <Style x:Key="Edition" TargetType="RadioButton">
-            <Setter Property="Margin" Value="0,0,0,10"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Card" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}"
-                                BorderThickness="1" CornerRadius="10" Padding="15,11">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="29"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <Grid VerticalAlignment="Center" HorizontalAlignment="Left">
-                                    <Ellipse Width="16" Height="16" Stroke="{DynamicResource Muted}" StrokeThickness="1.5"/>
-                                    <Ellipse x:Name="SelectedDot" Width="8" Height="8" Fill="{DynamicResource Accent}" Visibility="Collapsed"/>
+                        <Grid>
+                            <Border x:Name="Card" Background="Transparent" BorderBrush="Transparent" Margin="4,1"
+                                    BorderThickness="1" CornerRadius="{DynamicResource RowRadius}" Padding="10,10">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="29"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid VerticalAlignment="Center" HorizontalAlignment="Left">
+                                        <Ellipse Width="16" Height="16" Stroke="{DynamicResource Muted}" StrokeThickness="1.5"/>
+                                        <Ellipse x:Name="SelectedDot" Width="8" Height="8" Fill="{DynamicResource Accent}" Visibility="Collapsed"/>
+                                    </Grid>
+                                    <ContentPresenter Grid.Column="1" VerticalAlignment="Center"/>
                                 </Grid>
-                                <ContentPresenter Grid.Column="1"/>
-                            </Grid>
-                        </Border>
+                            </Border>
+                            <Border x:Name="Split" Height="1" VerticalAlignment="Bottom" Margin="14,0" Background="{DynamicResource Hairline}"/>
+                        </Grid>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="Uid" Value="last">
+                                <Setter TargetName="Split" Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Card" Property="Background" Value="{DynamicResource Hover}"/>
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="SelectedDot" Property="Visibility" Value="Visible"/>
-                                <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                                 <Setter TargetName="Card" Property="BorderThickness" Value="2"/>
-                                <Setter TargetName="Card" Property="Padding" Value="13,9"/>
+                                <Setter TargetName="Card" Property="Padding" Value="9,9"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
@@ -132,28 +158,36 @@
             </Setter>
         </Style>
         <Style x:Key="Provider" TargetType="CheckBox">
-            <Setter Property="Margin" Value="0,0,8,6"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="CheckBox">
-                        <Border x:Name="Frame" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}"
-                                BorderThickness="1" CornerRadius="8" Padding="10,6" MinHeight="38">
-                            <DockPanel>
-                                <Border x:Name="Mark" DockPanel.Dock="Right" Width="17" Height="17" Margin="8,0,0,0"
-                                        VerticalAlignment="Center" CornerRadius="4" BorderThickness="1" BorderBrush="{DynamicResource Muted}">
-                                    <Path x:Name="Tick" Data="M 1,4 L 4,7 L 9,1" Stroke="{DynamicResource AccentInk}" StrokeThickness="1.8"
-                                          VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed"/>
-                                </Border>
-                                <ContentPresenter VerticalAlignment="Center"/>
-                            </DockPanel>
-                        </Border>
+                        <Grid>
+                            <Border x:Name="Frame" Background="Transparent" BorderBrush="Transparent" Margin="4,1"
+                                    BorderThickness="1" CornerRadius="{DynamicResource RowRadius}" Padding="10,8" MinHeight="46">
+                                <DockPanel>
+                                    <Border x:Name="Mark" DockPanel.Dock="Right" Width="36" Height="20" Margin="12,0,0,0"
+                                            VerticalAlignment="Center" CornerRadius="10" BorderThickness="1"
+                                            Background="{DynamicResource Track}" BorderBrush="{DynamicResource Muted}">
+                                        <Ellipse x:Name="Thumb" Width="14" Height="14" Margin="2,0,0,0" HorizontalAlignment="Left"
+                                                 Fill="{DynamicResource Muted}"/>
+                                    </Border>
+                                    <ContentPresenter VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </Border>
+                            <Border x:Name="Split" Height="1" VerticalAlignment="Bottom" Margin="14,0" Background="{DynamicResource Hairline}"/>
+                        </Grid>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="Uid" Value="last">
+                                <Setter TargetName="Split" Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Mark" Property="Background" Value="{DynamicResource Accent}"/>
                                 <Setter TargetName="Mark" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                                <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
+                                <Setter TargetName="Thumb" Property="Margin" Value="0,0,2,0"/>
+                                <Setter TargetName="Thumb" Property="Fill" Value="{DynamicResource AccentInk}"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Hover}"/>
@@ -161,7 +195,7 @@
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                                 <Setter TargetName="Frame" Property="BorderThickness" Value="2"/>
-                                <Setter TargetName="Frame" Property="Padding" Value="8,4"/>
+                                <Setter TargetName="Frame" Property="Padding" Value="9,7"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -176,69 +210,93 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <StackPanel Orientation="Horizontal" Margin="24,18,24,14">
-            <Border Width="42" Height="42" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}"
-                    BorderThickness="1" CornerRadius="9" Margin="0,0,12,0">
-                <Image x:Name="AppMark" Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality"/>
+        <StackPanel Orientation="Horizontal" Margin="24,16,24,10">
+            <Border Width="34" Height="34" Background="{DynamicResource Hover}" BorderBrush="{DynamicResource Hairline}"
+                    BorderThickness="1" CornerRadius="{DynamicResource RowRadius}" Margin="0,0,12,0">
+                <Image x:Name="AppMark" Width="20" Height="20" RenderOptions.BitmapScalingMode="HighQuality"/>
             </Border>
             <StackPanel VerticalAlignment="Center">
-                <TextBlock Text="Quota Desk" Foreground="{DynamicResource Accent}" FontWeight="SemiBold" FontSize="12"/>
-                <TextBlock Text="Settings" FontSize="24" FontWeight="SemiBold"/>
+                <TextBlock Text="Quota Desk" Foreground="{DynamicResource Accent}" FontWeight="SemiBold" FontSize="11.5"/>
+                <TextBlock Text="Settings" FontSize="21" FontWeight="SemiBold"/>
             </StackPanel>
         </StackPanel>
 
-        <TabControl x:Name="SettingsTabs" Grid.Row="1" Margin="24,0" Background="Transparent" Foreground="{DynamicResource Ink}">
+        <TabControl x:Name="SettingsTabs" Grid.Row="1" Margin="14,6,0,0" Padding="0" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource Ink}">
             <TabControl.Template>
                 <ControlTemplate TargetType="TabControl">
-                    <DockPanel>
-                        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
-                            <TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1"/>
-                        </Border>
-                        <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/>
-                    </DockPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel IsItemsHost="True" Margin="0,4,0,0" KeyboardNavigation.TabIndex="1"/>
+                        <ContentPresenter x:Name="PART_SelectedContentHost" Grid.Column="1" Margin="18,0,0,0" ContentSource="SelectedContent"/>
+                    </Grid>
                 </ControlTemplate>
             </TabControl.Template>
             <TabItem Header="_Appearance">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                    <StackPanel Margin="0,15,4,0">
+                    <StackPanel Margin="0,4,20,0">
                         <TextBlock Text="Widget interface" Style="{StaticResource Heading}"/>
-                        <TextBlock Text="Choose how Quota Desk looks and runs on your desktop." Style="{StaticResource Hint}" Margin="0,4,0,13"/>
-                        <StackPanel x:Name="Editions"/>
-                        <TextBlock Text="Use Style on the widget to change its theme." Style="{StaticResource Hint}" Margin="0,2,0,8"/>
+                        <TextBlock Text="Choose how Quota Desk looks and runs on your desktop." Style="{StaticResource SmallHint}" Margin="0,2,0,10"/>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                            <StackPanel x:Name="Editions"/>
+                        </Border>
+                        <TextBlock Text="Use Style on the widget to change its theme." Style="{StaticResource SmallHint}" Margin="2,0,0,12"/>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
             <TabItem Header="_Providers">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                    <StackPanel Margin="0,15,0,0">
-                        <DockPanel Margin="0,0,8,0">
+                    <StackPanel Margin="0,4,20,0">
+                        <DockPanel>
                             <TextBlock x:Name="ProviderCount" DockPanel.Dock="Right" HorizontalAlignment="Right"
                                        Foreground="{DynamicResource Accent}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             <TextBlock Text="Subscriptions" Style="{StaticResource Heading}"/>
                         </DockPanel>
-                        <TextBlock Style="{StaticResource Hint}" Margin="0,4,8,12">
+                        <TextBlock Style="{StaticResource SmallHint}" Margin="0,2,0,10">
                             <Run Text="Choose what appears on the widget. "/><Hyperlink x:Name="ProviderGuide" Foreground="{DynamicResource Accent}">Provider setup guide</Hyperlink>
                         </TextBlock>
-                        <UniformGrid x:Name="CoreProviders" Columns="2"/>
-                        <TextBlock Text="More providers" Margin="0,5,0,8" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"/>
-                        <UniformGrid x:Name="OtherProviders" Columns="2" Margin="0,0,0,4"/>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                            <StackPanel x:Name="CoreProviders"/>
+                        </Border>
+                        <TextBlock Text="More providers" Margin="2,2,0,8" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"/>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                            <StackPanel x:Name="OtherProviders"/>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
             <TabItem Header="_Desktop">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                    <StackPanel Margin="0,15,4,0">
-                        <TextBlock Text="Desktop views" Style="{StaticResource Heading}" Margin="0,0,0,16"/>
-                        <CheckBox x:Name="ShowMini" Style="{StaticResource Provider}" Content="Show mini widget"/>
-                        <TextBlock Text="A floating strip with provider logos and usage gauges that stays on top." Style="{StaticResource Hint}" Margin="10,0,0,16"/>
-                        <CheckBox x:Name="ShowTray" Style="{StaticResource Provider}" Content="Show system tray icon"/>
-                        <TextBlock Text="Open the compact usage panel from the notification area near the clock." Style="{StaticResource Hint}" Margin="10,0,0,12"/>
+                    <StackPanel Margin="0,4,20,0">
+                        <TextBlock Text="Desktop views" Style="{StaticResource Heading}" Margin="0,0,0,10"/>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <CheckBox x:Name="ShowMini" Style="{StaticResource Provider}"
+                                          AutomationProperties.Name="Floating mini widget"
+                                          AutomationProperties.HelpText="A floating strip with provider gauges that stays on top.">
+                                    <StackPanel>
+                                        <TextBlock Text="Floating mini widget"/>
+                                        <TextBlock Text="A floating strip with provider gauges that stays on top." Style="{StaticResource SmallHint}"/>
+                                    </StackPanel>
+                                </CheckBox>
+                                <CheckBox x:Name="ShowTray" Style="{StaticResource Provider}" Uid="last"
+                                          AutomationProperties.Name="System tray icon"
+                                          AutomationProperties.HelpText="Open the compact usage panel from the notification area.">
+                                    <StackPanel>
+                                        <TextBlock Text="System tray icon"/>
+                                        <TextBlock Text="Open the compact usage panel from the notification area." Style="{StaticResource SmallHint}"/>
+                                    </StackPanel>
+                                </CheckBox>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
         </TabControl>
 
-        <Border Grid.Row="2" Margin="24,8,24,0" Padding="0,11,0,13" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
+        <Border Grid.Row="2" Margin="0,8,0,0" Padding="24,12,24,13" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,1,0,0">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -253,3 +311,4 @@
         </Border>
     </Grid>
 </Window>
+

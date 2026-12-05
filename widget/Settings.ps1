@@ -85,6 +85,8 @@ if ([Windows.SystemParameters]::HighContrast) {
         Accent = [Windows.SystemColors]::WindowTextBrush
         AccentInk = [Windows.SystemColors]::WindowBrush
         Warning = [Windows.SystemColors]::WindowTextBrush
+        Hairline = [Windows.SystemColors]::WindowTextBrush
+        Track = [Windows.SystemColors]::WindowBrush
     }
     foreach ($name in $colors.Keys) { $window.Resources[$name] = $colors[$name] }
 } else {
@@ -121,7 +123,9 @@ if ([Windows.SystemParameters]::HighContrast) {
         $lineCol = $c[4]
         $accentCol = $c[6]
         $warnCol = $c[7]
-        $hoverCol = Mix-Color $surfaceCol $accentCol 0.12
+        $trackCol = $c[5]
+        $hoverCol = Mix-Color $surfaceCol $inkCol 0.05
+        $hairCol = [Windows.Media.Color]::FromArgb(128, $lineCol.R, $lineCol.G, $lineCol.B)
         $accentInkCol = if ((Get-Luminance $accentCol) -gt 0.35) {
             [Windows.Media.Color]::FromRgb(16, 21, 28)
         } else {
@@ -137,11 +141,20 @@ if ([Windows.SystemParameters]::HighContrast) {
             Accent    = $accentCol
             AccentInk = $accentInkCol
             Warning   = $warnCol
+            Hairline  = $hairCol
+            Track     = $trackCol
         }
         foreach ($key in $map.Keys) {
             $brush = [Windows.Media.SolidColorBrush]::new($map[$key])
             $brush.Freeze()
             $window.Resources[$key] = $brush
+        }
+        $sharpThemes = 'terminal','contrast','hologram','cyberpunk','hud','brick'
+        $cardRadius = if ($theme.id -in $sharpThemes) { 5 } elseif ($theme.id -eq 'windows') { 10 } elseif ($theme.id -eq 'gilt') { 6 } else { 12 }
+        $window.Resources['CardRadius'] = [Windows.CornerRadius]::new($cardRadius)
+        $window.Resources['RowRadius'] = [Windows.CornerRadius]::new([Math]::Max(3, $cardRadius - 4))
+        if ($theme.font -and ([Windows.Media.Fonts]::SystemFontFamilies | Where-Object { $_.Source -eq $theme.font })) {
+            $window.FontFamily = [Windows.Media.FontFamily]::new($theme.font)
         }
         $isDarkTheme = (Get-Luminance $canvasCol) -lt 0.35
         if ($isDarkTheme) {
@@ -210,12 +223,13 @@ foreach ($choice in $choices) {
     $null = $content.Children.Add($heading)
     $description = if (!$radio.IsEnabled -and $choice.Build) { "Run $($choice.Build) to make this interface available." } else { $choice.Detail }
     $detail = New-Text $description 12 'Normal'
-    $detail.Style = $window.FindResource('Hint')
-    $detail.Margin = [Windows.Thickness]::new(0,3,0,0)
+    $detail.Style = $window.FindResource('SmallHint')
+    $detail.Margin = [Windows.Thickness]::new(0,2,0,0)
     $null = $content.Children.Add($detail)
     [Windows.Automation.AutomationProperties]::SetHelpText($radio, $description)
     if ($radio.IsChecked) { [Windows.Automation.AutomationProperties]::SetItemStatus($radio, 'In use') }
     $radio.Content = $content
+    if ($choice.Id -eq $choices[-1].Id) { $radio.Uid = 'last' }
     $radios[$choice.Id] = $radio
     $null = $editions.Children.Add($radio)
 }
@@ -235,31 +249,41 @@ foreach ($name in $providerNames) {
     $row = [Windows.Controls.DockPanel]::new()
     $panel = if ($logos.Contains($name)) { $core } else { $other }
     $logoPath = Join-Path $PSScriptRoot "logos/variants/$logoSide/$($catalog.$name).png"
+    $icon = $null
+    $badgeBox = [Windows.Controls.Border]::new()
+    $badgeBox.Width = $badgeBox.Height = 24
+    $badgeBox.CornerRadius = [Windows.CornerRadius]::new(6)
+    $badgeBox.Margin = [Windows.Thickness]::new(0,0,11,0)
+    $badgeBox.VerticalAlignment = 'Center'
+    $badgeBox.SetResourceReference([Windows.Controls.Border]::BackgroundProperty, 'Hover')
+    $null = $row.Children.Add($badgeBox)
     if (Test-Path -LiteralPath $logoPath -PathType Leaf) {
         $icon = [Windows.Controls.Image]::new()
         $icon.Source = [Windows.Media.Imaging.BitmapFrame]::Create([Uri]::new($logoPath))
         [Windows.Media.RenderOptions]::SetBitmapScalingMode($icon, [Windows.Media.BitmapScalingMode]::HighQuality)
-        $icon.Width = $icon.Height = 17
-        $icon.Margin = [Windows.Thickness]::new(0,0,8,0)
-        $null = $row.Children.Add($icon)
+        $icon.Width = $icon.Height = 15
+        $badgeBox.Child = $icon
     }
     $provider = New-Text $name 13 'Normal'
     $provider.TextTrimming = 'CharacterEllipsis'
     $provider.VerticalAlignment = 'Center'
-    if ($FirstRun -and $logos.Contains($name)) {
-        $description = New-Text 'Checking connection' 11 'Normal'
-        $description.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, 'Muted')
-        $connectionLabels[$name] = $description
-        $labels = [Windows.Controls.StackPanel]::new()
-        $null = $labels.Children.Add($provider)
-        $null = $labels.Children.Add($description)
-        $null = $row.Children.Add($labels)
-    } else {
-        $null = $row.Children.Add($provider)
-    }
+    $description = New-Text 'Checking connection' 11.5 'Normal'
+    $description.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, 'Muted')
+    $description.TextTrimming = 'CharacterEllipsis'
+    $connectionLabels[$name] = $description
+    if (!$logos.Contains($name)) { $description.Visibility = 'Collapsed' }
+    $labels = [Windows.Controls.StackPanel]::new()
+    $labels.VerticalAlignment = 'Center'
+    $null = $labels.Children.Add($provider)
+    $null = $labels.Children.Add($description)
+    $null = $row.Children.Add($labels)
     $check.Content = $row
+    $check.Tag = $panel
     $checks[$name] = $check
     $null = $panel.Children.Add($check)
+}
+foreach ($panel in @($core, $other)) {
+    if ($panel.Children.Count -gt 0) { $panel.Children[$panel.Children.Count - 1].Uid = 'last' }
 }
 
 function Update-Connections {
@@ -277,8 +301,18 @@ function Update-Connections {
         } elseif ($reading.Status -eq 'Current') {
             'Ready'
         } elseif ($reading.Status) { $reading.Status } else { 'Connect your account in the provider client.' }
+        $short = if (!$readerTools.Reader -and ($name -ne 'Antigravity' -or !$readerTools.Antigravity)) {
+            'Provider tool missing'
+        } elseif ($reading.Status -match 'sign in') {
+            'Needs sign-in'
+        } elseif ($reading.Status -eq 'Current') {
+            'Connected'
+        } elseif ($reading.Status) { $reading.Status } else { 'Not connected' }
         $checks[$name].ToolTip = $message
-        if ($connectionLabels.ContainsKey($name)) { $connectionLabels[$name].Text = $message }
+        if ($connectionLabels.ContainsKey($name)) {
+            $connectionLabels[$name].Text = $short
+            $connectionLabels[$name].Visibility = if ($logos.Contains($name) -or $reading) { 'Visible' } else { 'Collapsed' }
+        }
     }
 }
 
