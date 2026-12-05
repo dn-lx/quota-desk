@@ -1,5 +1,7 @@
 # Build the Windows installer
 
+Setup closes a running Quota Desk before upgrading or uninstalling.
+
 Use an x64 Windows build machine with the dependencies in the [developer setup guide](../README.md#setup-for-developers), [NSIS](https://nsis.sourceforge.io/Download), an official Windows x64 Node.js distribution with its license, and the [Microsoft WebView2 Evergreen bootstrapper](https://developer.microsoft.com/microsoft-edge/webview2/).
 
 Publish Tauri, then run the installer builder with Windows PowerShell.

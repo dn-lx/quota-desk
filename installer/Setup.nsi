@@ -42,6 +42,25 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
+!macro StopQuotaDesk
+  InitPluginsDir
+  ClearErrors
+  SetOutPath "$PLUGINSDIR"
+  File "${__FILEDIR__}\Stop-QuotaDesk.ps1"
+  IfErrors stop_quota_desk_failed
+  System::Call 'kernel32::SetEnvironmentVariableW(w "QUOTA_DESK_DIR", w "$INSTDIR") i.r0'
+  StrCmp $0 "0" stop_quota_desk_failed
+  ; Sysnative lets the 32-bit installer launch 64-bit Windows PowerShell.
+  nsExec::Exec '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\Stop-QuotaDesk.ps1"'
+  Pop $0
+  StrCmp $0 "0" stop_quota_desk_done
+stop_quota_desk_failed:
+  MessageBox MB_ICONSTOP "Close Quota Desk and run setup again." /SD IDOK
+  SetErrorLevel 2
+  Abort
+stop_quota_desk_done:
+!macroend
+
 Section "Quota Desk" MainFiles
   SectionIn RO
   SetShellVarContext current
@@ -64,11 +83,21 @@ Section "Quota Desk" MainFiles
       Abort
     ${EndIf}
   ${EndIf}
+  !insertmacro StopQuotaDesk
   SetOutPath "$INSTDIR"
   RMDir /r "$INSTDIR\editions\winui"
   RMDir /r "$INSTDIR\widget\wpf"
   Delete "$INSTDIR\widget\Start-Wpf.ps1"
+  SetOverwrite on
+  ; NSIS flags a skipped write, including the default Ignore response in silent mode.
+  AllowSkipFiles on
+  ClearErrors
   File /r "${STAGE}\*"
+  IfErrors 0 files_copied
+  MessageBox MB_ICONSTOP "Setup could not write all Quota Desk files. Close Quota Desk and run setup again." /SD IDOK
+  SetErrorLevel 2
+  Abort
+files_copied:
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayName" "${PRODUCT}"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayVersion" "${VERSION}"
@@ -87,6 +116,7 @@ SectionEnd
 Section "Uninstall"
   SetShellVarContext current
   SetRegView 32
+  !insertmacro StopQuotaDesk
   Delete "$DESKTOP\${PRODUCT}.lnk"
   Delete "$SMPROGRAMS\${PRODUCT}.lnk"
   DeleteRegKey HKCU "${UNINSTALL}"

@@ -10,7 +10,7 @@ Open **Settings → Desktop** to enable the floating mini widget, the icon near 
 
 ## Run from source
 
-Open [Launch.cmd](widget/Launch.cmd), then select the gear to manage providers. Use **Style** on the widget to choose from the 16 themes.
+Open [Launch.cmd](widget/Launch.cmd), then select the gear to manage providers. Use **Style** on the widget to choose from the 17 themes.
 
 To add **Quota Desk** to the desktop and Start menu, run this from the checkout:
 
