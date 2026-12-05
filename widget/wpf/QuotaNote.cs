@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -22,7 +23,6 @@ namespace QuotaWidget
     public sealed class Note
     {
         private static readonly string[] Names = { "Codex / ChatGPT", "Claude", "Antigravity", "GitHub Copilot" };
-        private static readonly string[] Files = { "openai.png", "claude-color.png", "antigravity-color.png", "githubcopilot.png" };
         private readonly JavaScriptSerializer json = new JavaScriptSerializer();
         private readonly Window window;
         private readonly Border frame;
@@ -31,7 +31,8 @@ namespace QuotaWidget
         private readonly Button styleButton, pinButton, refreshButton;
         private readonly string root, statePath;
         private readonly bool preview;
-        private readonly BitmapImage[] logos;
+        private readonly Dictionary<string, string> providerIds;
+        private readonly Dictionary<string, BitmapImage> logos = new Dictionary<string, BitmapImage>();
         private readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
         private readonly Prefs prefs;
         private Card[] snapshot;
@@ -83,7 +84,7 @@ namespace QuotaWidget
             styleButton = Part<Button>("StyleButton");
             pinButton = Part<Button>("PinButton");
             refreshButton = Part<Button>("RefreshButton");
-            logos = Files.Select(file => new BitmapImage(new Uri(Path.Combine(root, "logos", file)))).ToArray();
+            providerIds = json.Deserialize<Dictionary<string, string>>(File.ReadAllText(Path.Combine(root, "providers.json")));
             snapshot = Names.Select(name => new Card { Name = name, Status = "Usage unavailable", Windows = new WindowQuota[0] }).ToArray();
 
             styleButton.Click += (sender, args) => OpenStyles();
@@ -165,8 +166,11 @@ namespace QuotaWidget
         private void OpenStyles()
         {
             var menu = new ContextMenu { PlacementTarget = styleButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-            foreach (var choice in Palette.All)
+            var committed = palette;
+            bool chosen = false;
+            foreach (var rawChoice in Palette.All)
             {
+                var choice = rawChoice.Resolve();
                 var sample = new StackPanel { Orientation = Orientation.Horizontal };
                 var chart = new StackPanel { Margin = new Thickness(4) };
                 chart.Children.Add(new Border { Width = 12, Height = 3, Background = choice.Accent, HorizontalAlignment = HorizontalAlignment.Left });
@@ -177,17 +181,20 @@ namespace QuotaWidget
                 var label = Label(choice.Name, 12, SystemColors.MenuTextBrush);
                 label.Margin = new Thickness(7,0,0,0);
                 sample.Children.Add(label);
-                var item = new MenuItem { Header = sample, IsCheckable = true, IsChecked = choice == palette };
+                var item = new MenuItem { Header = sample, IsCheckable = true, IsChecked = choice.Name == palette.Name };
                 System.Windows.Automation.AutomationProperties.SetName(item, choice.Name);
-                item.Click += (sender, args) => { SelectStyle(choice); SavePrefs(); };
+                item.MouseEnter += (sender, args) => { if (palette.Name != choice.Name) SelectStyle(choice); };
+                item.Click += (sender, args) => { chosen = true; SelectStyle(choice); SavePrefs(); };
                 menu.Items.Add(item);
             }
+            menu.Closed += (sender, args) => { if (!chosen && palette.Name != committed.Name) SelectStyle(committed); };
             styleButton.ContextMenu = menu;
             menu.IsOpen = true;
         }
 
         private void SelectStyle(Palette choice)
         {
+            choice = choice.Resolve();
             palette = choice;
             window.Resources["Paper"] = choice.Paper;
             window.Resources["Card"] = choice.Card;
@@ -233,31 +240,48 @@ namespace QuotaWidget
                 if (!preview && prefs.providers != null && !prefs.providers.Contains(card.Name)) continue;
                 var hue = palette.Providers[i % palette.Providers.Length];
                 var panel = new StackPanel();
+                var cardThickness = palette.Ornament == "cyberpunk" ? new Thickness(3, 1, 1, 1)
+                    : (palette.Ornament == "studs" || palette.Ornament == "outline" ? new Thickness(2) : new Thickness(1));
+                var cardBorder = palette.Ornament == "cyberpunk" ? hue : palette.Track;
                 var border = new Border
                 {
                     Background = palette.Card, CornerRadius = new CornerRadius(palette.Radius),
-                    BorderBrush = palette.Track,
-                    BorderThickness = new Thickness(1), Padding = new Thickness(11, 4, 11, 4),
-                    Margin = new Thickness(0, 0, 0, 6), Child = panel
+                    BorderBrush = cardBorder,
+                    BorderThickness = cardThickness, Padding = new Thickness(12, 5, 12, 6),
+                    Margin = new Thickness(0, 0, 0, 7), Child = panel
                 };
-                var header = new DockPanel { Height = 23 };
-                var logo = new Border
+                var header = new DockPanel { Height = 25 };
+                var cardColor = ((SolidColorBrush)palette.Card).Color;
+                bool lightCard = cardColor.R * 299 + cardColor.G * 587 + cardColor.B * 114 > 155000;
+                string providerId;
+                if (providerIds.TryGetValue(card.Name, out providerId))
                 {
-                    Width = 17, Height = 17, CornerRadius = new CornerRadius(3),
-                    Margin = new Thickness(0, 0, 6, 0),
-                    Background = Brushes.DarkSlateGray,
-                    Child = new Image { Source = Array.IndexOf(Names, card.Name) < 0 ? null : logos[Array.IndexOf(Names, card.Name)], Stretch = Stretch.Uniform }
-                };
-                DockPanel.SetDock(logo, Dock.Left);
-                header.Children.Add(logo);
+                    string logoPath = Path.Combine(root, "logos", "variants", lightCard ? "light" : "dark", providerId + ".png");
+                    if (File.Exists(logoPath))
+                    {
+                        BitmapImage bitmap;
+                        if (!logos.TryGetValue(logoPath, out bitmap)) logos[logoPath] = bitmap = new BitmapImage(new Uri(logoPath));
+                        var image = new Image { Width = 16, Height = 16, Source = bitmap, Stretch = Stretch.Uniform };
+                        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+                        var logo = new Border
+                        {
+                            Width = 21, Height = 21, CornerRadius = new CornerRadius(5), Margin = new Thickness(0, 0, 7, 0),
+                            Background = lightCard ? Brushes.FloralWhite : Brushes.MidnightBlue, BorderBrush = palette.Track,
+                            BorderThickness = new Thickness(1), Child = image
+                        };
+                        DockPanel.SetDock(logo, Dock.Left);
+                        header.Children.Add(logo);
+                    }
+                }
                 if (card.Status != "Current")
                 {
-                    var badge = Label(card.Status, 9, palette.Warning);
-                    badge.MaxWidth = 122;
+                    var badge = Label(card.Status, 9.5, palette.Warning);
+                    badge.FontWeight = FontWeights.SemiBold;
+                    badge.MaxWidth = 130;
                     DockPanel.SetDock(badge, Dock.Right);
                     header.Children.Add(badge);
                 }
-                else if (palette.Ornament != "plain" && palette.Ornament != "outline")
+                else if (palette.Ornament != "plain" && palette.Ornament != "outline" && palette.Ornament != "windows")
                 {
                     var emblem = new Ornament(palette.Accent, palette.Ornament) { Width = 43, Height = 15, Opacity = .8 };
                     DockPanel.SetDock(emblem, Dock.Right);

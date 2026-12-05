@@ -91,12 +91,13 @@
         </Style>
         <Style x:Key="Edition" TargetType="RadioButton">
             <Setter Property="Margin" Value="0,0,0,10"/>
+            <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
                         <Border x:Name="Card" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}"
-                                BorderThickness="1" CornerRadius="8" Padding="14,10">
+                                BorderThickness="1" CornerRadius="10" Padding="15,11">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="29"/>
@@ -131,13 +132,14 @@
             </Setter>
         </Style>
         <Style x:Key="Provider" TargetType="CheckBox">
-            <Setter Property="Margin" Value="0,0,8,5"/>
+            <Setter Property="Margin" Value="0,0,8,6"/>
+            <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="CheckBox">
                         <Border x:Name="Frame" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}"
-                                BorderThickness="1" CornerRadius="6" Padding="9,5" MinHeight="35">
+                                BorderThickness="1" CornerRadius="8" Padding="10,6" MinHeight="38">
                             <DockPanel>
                                 <Border x:Name="Mark" DockPanel.Dock="Right" Width="17" Height="17" Margin="8,0,0,0"
                                         VerticalAlignment="Center" CornerRadius="4" BorderThickness="1" BorderBrush="{DynamicResource Muted}">

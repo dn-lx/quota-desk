@@ -110,5 +110,14 @@
     "font": "Bahnschrift",
     "colors": "081519 10232B E7F9F9 A8C9CD 31626C 305661 7CE8ED FFCD8C",
     "providers": "7CE8ED FFB197 B1CDFF 8EF2B8"
+  },
+  {
+    "name": "Windows",
+    "id": "windows",
+    "font": "Segoe UI Variable Display",
+    "colors": "202020 2B2B2B F5F5F5 C2C2C2 424242 484848 60CDFF FCE100",
+    "providers": "60CDFF F99B7D B4A0FF 6CCB5F",
+    "lightColors": "F3F3F3 FFFFFF 1A1A1A 5C5C5C D1D1D1 E2E2E2 005FB8 9D5D00",
+    "lightProviders": "005FB8 B33A14 5C2D91 107C10"
   }
 ]

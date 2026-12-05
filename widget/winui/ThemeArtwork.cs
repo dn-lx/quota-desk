@@ -91,6 +91,12 @@ internal static class ThemeArtwork
                 Line(art, muted, 1, 22, 31, 22, 41);
                 Line(art, muted, 1, 4, 22, 14, 22);
                 break;
+            case "windows":
+                Box(art, 9, 9, 12, 12, 2, null, accent);
+                Box(art, 24, 9, 12, 12, 2, null, accent);
+                Box(art, 9, 24, 12, 12, 2, null, accent);
+                Box(art, 24, 24, 12, 12, 2, accent, accent, .35);
+                break;
             default:
                 Box(art, 8, 8, 29, 29, theme.Artwork == "contrast" ? 0 : 7, null, accent);
                 for (int i = 0; i < 3; i++)

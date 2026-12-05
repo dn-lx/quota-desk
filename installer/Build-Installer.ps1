@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory)][string]$WebViewBootstrapper,
     [Parameter(Mandatory)][string]$NodeDistribution,
     [string]$WinUiDirectory,
-    [string]$Version = '0.2.0',
+    [string]$Version = '0.2.1',
     [switch]$TestIdentity,
     [switch]$Sign
 )
@@ -31,7 +31,7 @@ $libraries = Join-Path $stage 'scripts/lib'
 $iconDir = Join-Path $widget 'tauri/src-tauri/icons'
 $null = New-Item -ItemType Directory -Force $widget,$tauri,$winui,$runtime,$libraries,$iconDir
 $scripts = @('Launch.ps1','Settings.ps1','Settings.xaml','Start-Wpf.ps1','Companion.ps1','Companion.cs',
-    'QuotaTools.ps1','read.ps1','quota.ps1','providers.json','themes.json')
+    'QuotaTools.ps1','Open-ProviderSignIn.ps1','read.ps1','quota.ps1','providers.json','provider-sign-in.json','themes.json')
 foreach ($file in $scripts) { Copy-Item -LiteralPath (Join-Path $root "widget/$file") -Destination $widget }
 Copy-Item -LiteralPath "$root/widget/logos","$root/widget/wpf" -Destination $widget -Recurse
 Copy-Item -LiteralPath "$root/widget/tauri/src-tauri/icons/icon.ico" -Destination $iconDir

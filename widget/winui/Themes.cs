@@ -27,7 +27,7 @@ internal sealed record Theme(string Name, string Face, string Artwork, string Ca
             ["F7CC60", "FF9A89", "9BDEFF", "A7E6C0"], 6),
         new("Old Age", "Georgia", "antique", "E4D1A8", "FAEDD1", "372719", "624D37", "BCA074", "D2B785", "754E2B", "852F27",
             ["315F52", "873B2D", "415878", "69425E"], 6, true),
-        new("Aurora", "Segoe UI Variable Display", "aurora", "102126", "193138", "E9FCF5", "AACCC9", "315259", "3A595F", "83EACE", "FFCC94",
+        new("Aurora", "Segoe UI Variable Display", "aurora", "0C1C22", "142B31", "EAFCF6", "ADCFCB", "2F565D", "35575C", "86F2CA", "FFCC94",
             ["86F2CA", "FFB69F", "A5D1FF", "D7BCFF"], 12),
         new("Cyberpunk", "Bahnschrift", "cyberpunk", "160D21", "251633", "F8EEFF", "DBC1E7", "774268", "624061", "FF86DD", "FFD36E",
             ["FF95E2", "91EDFF", "FFE278", "C2A9FF"], 3),
@@ -40,8 +40,26 @@ internal sealed record Theme(string Name, string Face, string Artwork, string Ca
         new("Minimal", "Segoe UI Variable Display", "minimal", "EFF2F6", "FFFFFF", "242931", "475569", "B4C0CC", "D6DFE8", "245E91", "983319",
             ["165E5E", "8F3F25", "354B91", "704482"], 8, true),
         new("Futuristic HUD", "Bahnschrift", "hud", "081519", "10232B", "E7F9F9", "A8C9CD", "31626C", "305661", "7CE8ED", "FFCD8C",
-            ["7CE8ED", "FFB197", "B1CDFF", "8EF2B8"], 2)
+            ["7CE8ED", "FFB197", "B1CDFF", "8EF2B8"], 2),
+        new("Windows", "Segoe UI Variable Display", "windows", "202020", "2B2B2B", "F5F5F5", "C2C2C2", "424242", "484848", "60CDFF", "FCE100",
+            ["60CDFF", "F99B7D", "B4A0FF", "6CCB5F"], 10)
     ];
+
+    internal static readonly Theme WindowsLight = new("Windows", "Segoe UI Variable Display", "windows",
+        "F3F3F3", "FFFFFF", "1A1A1A", "5C5C5C", "D1D1D1", "E2E2E2", "005FB8", "9D5D00",
+        ["005FB8", "B33A14", "5C2D91", "107C10"], 10, true);
+
+    internal static bool SystemPrefersLight()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            return key?.GetValue("AppsUseLightTheme") is int value && value == 1;
+        }
+        catch { return false; }
+    }
+
+    internal Theme Resolve() => Artwork == "windows" && SystemPrefersLight() ? WindowsLight : this;
 
     internal static Color Color(string hex) => Windows.UI.Color.FromArgb(255,
         Convert.ToByte(hex[..2], 16), Convert.ToByte(hex[2..4], 16), Convert.ToByte(hex[4..], 16));

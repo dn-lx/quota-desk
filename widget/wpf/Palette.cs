@@ -47,7 +47,26 @@ namespace QuotaWidget
             new Palette("Holographic", "Consolas", 2, "hologram", "170F0D 211612 FFEBD1 DFC2A8 5B3D2B FFCE66 FFBC8A", "FFC08C FFA28F EBD6A4 FFBD6C"),
             new Palette("Black & Gold", "Georgia", 5, "gilt", "14120D 201D15 F6EDDA CFC0A3 55462D FFD99C EAC67F", "F6D28C EBB59F DBCB9D EBD7A8"),
             new Palette("Minimal", "Segoe UI Variable Display", 8, "minimal", "EFF2F6 FFFFFF 242931 475569 D6DFE8 983319 245E91", "165E5E 8F3F25 354B91 704482"),
-            new Palette("Futuristic HUD", "Bahnschrift", 2, "hud", "081519 10232B E7F9F9 A8C9CD 305661 FFCD8C 7CE8ED", "7CE8ED FFB197 B1CDFF 8EF2B8")
+            new Palette("Futuristic HUD", "Bahnschrift", 2, "hud", "081519 10232B E7F9F9 A8C9CD 305661 FFCD8C 7CE8ED", "7CE8ED FFB197 B1CDFF 8EF2B8"),
+            new Palette("Windows", "Segoe UI Variable Display", 10, "windows", "202020 2B2B2B F5F5F5 C2C2C2 484848 FCE100 60CDFF", "60CDFF F99B7D B4A0FF 6CCB5F")
         };
+
+        private static readonly Palette WindowsLight = new Palette("Windows", "Segoe UI Variable Display", 10, "windows",
+            "F3F3F3 FFFFFF 1A1A1A 5C5C5C E2E2E2 9D5D00 005FB8", "005FB8 B33A14 5C2D91 107C10");
+
+        public Palette Resolve()
+        {
+            if (Ornament != "windows") return this;
+            try
+            {
+                using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+                {
+                    var raw = key != null ? key.GetValue("AppsUseLightTheme") : null;
+                    if (raw is int && (int)raw == 1) return WindowsLight;
+                }
+            }
+            catch { }
+            return this;
+        }
     }
 }

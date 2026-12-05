@@ -1,4 +1,4 @@
-param([ValidateRange(1,300)][int]$MaxAgeSeconds = 20)
+param([ValidateRange(0,300)][int]$MaxAgeSeconds = 20)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 

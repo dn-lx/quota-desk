@@ -15,10 +15,27 @@
     <div id="providers" aria-label="Subscription quotas"></div>
     <footer><span id="status" role="status">Waiting for first reading</span><span id="legend" aria-label="Solid: 5-hour. Dashed: weekly"><i></i>5-hour <i class="dashed"></i>Weekly</span></footer>
   </main>
-  <dialog id="gallery" aria-labelledby="style-heading">
-    <div class="gallery-header"><h2 id="style-heading">Choose a style</h2><button id="dismiss" type="button" aria-label="Close style gallery"></button></div>
-    <div id="choices"></div>
+  <dialog id="details" aria-labelledby="details-heading">
+    <header class="gallery-header"><h2 id="details-heading"></h2><button id="dismiss-details" type="button" aria-label="Close subscription details" autofocus></button></header>
+    <p id="details-state"></p>
+    <div id="details-quotas"></div>
+    <div id="details-actions">
+      <p id="sign-in-hint"></p>
+      <p id="sign-in-result" role="status" hidden></p>
+      <button id="details-sign-in" type="button"></button>
+    </div>
   </dialog>
+  <dialog id="gallery" aria-labelledby="style-heading"></dialog>
+  <main id="styles-window" aria-labelledby="style-heading" hidden></main>
+  <template id="style-panel">
+    <header class="gallery-header">
+      <div class="gallery-brand"><img id="styles-app-icon" width="24" height="24" alt=""></div>
+      <div class="gallery-title"><p class="gallery-brand-name">Quota Desk</p><h2 id="style-heading">Choose a style</h2><p class="gallery-hint">Hover or focus to preview. Select a style to apply it.</p></div>
+      <button id="dismiss" type="button" aria-label="Close style gallery"></button>
+    </header>
+    <div id="choices"></div>
+    <footer class="gallery-footer"><button id="cancel-style" type="button">Cancel</button></footer>
+  </template>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

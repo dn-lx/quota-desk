@@ -11,7 +11,6 @@ internal sealed record Position(double? x, double? y, bool topmost, string? styl
 internal static class QuotaData
 {
     internal static readonly string[] Names = ["Codex / ChatGPT", "Claude", "Antigravity", "GitHub Copilot"];
-    internal static readonly string[] Logos = ["openai.png", "claude-color.png", "antigravity-color.png", "githubcopilot.png"];
     internal static Provider[] Empty() => Names.Select(name => new Provider(name, "Waiting for reading", [])).ToArray();
 
     internal static Provider[] Fixture() => Names.Select((name, i) => new Provider(name, "Current",

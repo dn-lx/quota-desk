@@ -12,6 +12,6 @@ Publish Tauri and WinUI, then run the installer builder with Windows PowerShell.
   -NodeDistribution C:/tools/node-win-x64
 ```
 
-The builder creates `QuotaDesk-0.2.0-x64-Setup.exe` and its SHA-256 checksum under `.orchestra/release`. Use `-Sign` with SignTool and a suitable signing certificate. The per-user installer uses the existing WebView2 runtime or starts Microsoft's bootstrapper. It includes WinUI's runtime and a pinned quota-axi package with the Node.js runtime and their notices.
+The builder creates `QuotaDesk-0.2.1-x64-Setup.exe` and its SHA-256 checksum under `.orchestra/release`. Use `-Sign` with SignTool and a suitable signing certificate. The per-user installer uses the existing WebView2 runtime or starts Microsoft's bootstrapper. It includes WinUI's runtime and a pinned quota-axi package with the Node.js runtime and their notices.
 
 Use `-TestIdentity` for install, upgrade, and uninstall checks alongside an existing copy. The separate setup identity keeps desktop entries and program files separate. Run account and first-launch checks in a fresh Windows profile. The app keeps preferences under `%LOCALAPPDATA%/OrchestraWidget` across upgrades and uninstall.

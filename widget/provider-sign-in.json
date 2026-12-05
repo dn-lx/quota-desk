@@ -1,0 +1,68 @@
+{
+  "codex": {
+    "url": "https://developers.openai.com/codex/auth",
+    "command": ["codex", "login"],
+    "hint": "Sign in with the ChatGPT account you use in Codex."
+  },
+  "claude": {
+    "url": "https://code.claude.com/docs/en/authentication#log-in-to-claude-code",
+    "command": ["claude", "auth", "login"],
+    "hint": "Sign in with the Anthropic account you use in Claude Code."
+  },
+  "agy": {
+    "url": "https://antigravity.google/docs/install/",
+    "command": ["agy"],
+    "interactive": true,
+    "hint": "Choose Google sign-in in Antigravity, then refresh usage."
+  },
+  "copilot": {
+    "url": "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli",
+    "command": ["copilot", "login"],
+    "hint": "Use the GitHub account that has your Copilot subscription."
+  },
+  "cursor": {
+    "url": "https://cursor.com/dashboard",
+    "hint": "Sign in to the same account in Cursor on this computer, then refresh."
+  },
+  "grok": {
+    "url": "https://grok.com/",
+    "hint": "Use your xAI account in Grok CLI or Pi, then refresh."
+  },
+  "kimi": {
+    "url": "https://www.kimi.com/code/docs/en/kimi-code-cli/guides/getting-started.html",
+    "command": ["kimi", "login"],
+    "hint": "Follow the Kimi Code terminal prompt to authorize your account."
+  },
+  "zai": {
+    "url": "https://z.ai/manage-apikey/apikey-list",
+    "hint": "Connect your Z.ai Coding Plan key in Pi, then refresh."
+  },
+  "alibaba": {
+    "url": "https://www.alibabacloud.com/help/en/model-studio/cli/installation",
+    "hint": "Connect your Token Plan key in the Bailian CLI, then refresh."
+  },
+  "opencode-go": {
+    "url": "https://opencode.ai/console",
+    "hint": "Connect the OpenCode Go key in OpenCode or Pi, then refresh."
+  },
+  "minimax": {
+    "url": "https://platform.minimax.io/subscribe/coding-plan",
+    "hint": "Configure your MiniMax subscription key in your local tools, then refresh."
+  },
+  "deepseek": {
+    "url": "https://platform.deepseek.com/",
+    "hint": "Configure your DeepSeek API key in your local tools, then refresh."
+  },
+  "openrouter": {
+    "url": "https://openrouter.ai/keys",
+    "hint": "Configure your OpenRouter API key in your local tools, then refresh."
+  },
+  "elevenlabs": {
+    "url": "https://elevenlabs.io/app/",
+    "hint": "Configure your ElevenLabs API key on this computer, then refresh."
+  },
+  "devin": {
+    "url": "https://app.devin.ai/",
+    "hint": "Sign in to Devin's local client on this computer, then refresh."
+  }
+}

@@ -1,4 +1,7 @@
-export interface Theme { name: string; slug: string; font: string; colors: string; providers: string; light?: boolean }
+export interface Theme {
+  name: string; slug: string; font: string; colors: string; providers: string;
+  light?: boolean; adaptive?: boolean; lightColors?: string; lightProviders?: string;
+}
 export const themes: Theme[] = [
   {name:'Modern', slug:'modern', font:'Segoe UI Variable Display', colors:'111925 1A2636 F1F6FC B0BED0 395168 43566C 86DAF6 FFD187', providers:'77DEC4 FFA981 A8BEFF D6ADF7'},
   {name:'Neon Noir', slug:'neon', font:'Bahnschrift', colors:'140E18 24192A FFF1E2 D1B7CB 593C57 64435F FF9A63 FFC472', providers:'FFD166 FF9CA8 81E1EF F3A3EF'},
@@ -16,15 +19,31 @@ export const themes: Theme[] = [
   {name:'Black & Gold', slug:'gilt', font:'Georgia', colors:'14120D 201D15 F6EDDA CFC0A3 655133 55462D EAC67F FFD99C', providers:'F6D28C EBB59F DBCB9D EBD7A8'},
   {name:'Minimal', slug:'minimal', font:'Segoe UI Variable Display', colors:'EFF2F6 FFFFFF 242931 475569 B4C0CC D6DFE8 245E91 983319', providers:'165E5E 8F3F25 354B91 704482', light:true},
   {name:'Futuristic HUD', slug:'hud', font:'Bahnschrift', colors:'081519 10232B E7F9F9 A8C9CD 31626C 305661 7CE8ED FFCD8C', providers:'7CE8ED FFB197 B1CDFF 8EF2B8'},
+  {
+    name:'Windows', slug:'windows', font:'Segoe UI Variable Display',
+    colors:'202020 2B2B2B F5F5F5 C2C2C2 424242 484848 60CDFF FCE100',
+    providers:'60CDFF F99B7D B4A0FF 6CCB5F',
+    adaptive:true,
+    lightColors:'F3F3F3 FFFFFF 1A1A1A 5C5C5C D1D1D1 E2E2E2 005FB8 9D5D00',
+    lightProviders:'005FB8 B33A14 5C2D91 107C10'
+  },
 ];
+export function prefersLightMode(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: light)').matches;
+}
+export function resolveTheme(theme: Theme, isLight = prefersLightMode()): Theme {
+  if (!theme.adaptive || !isLight || !theme.lightColors || !theme.lightProviders) return theme;
+  return { ...theme, colors: theme.lightColors, providers: theme.lightProviders, light: true };
+}
 export function setTokens(target: HTMLElement, theme: Theme) {
-  const values = theme.colors.split(' ');
+  const active = resolveTheme(theme);
+  const values = active.colors.split(' ');
   ['surface','card','ink','muted','edge','track','accent','warn'].forEach((key,i) => target.style.setProperty('--'+key, '#'+values[i]));
-  target.style.setProperty('--header-ink', theme.slug === 'brick' ? '#fff6d6' : '#'+values[2]);
-  target.style.setProperty('--header-muted', theme.slug === 'brick' ? '#deebff' : '#'+values[3]);
-  target.style.setProperty('--display', '"' + theme.font + '", "Segoe UI", sans-serif');
-  target.dataset.theme = theme.slug;
-  target.dataset.light = String(Boolean(theme.light));
+  target.style.setProperty('--header-ink', active.slug === 'brick' ? '#fff6d6' : '#'+values[2]);
+  target.style.setProperty('--header-muted', active.slug === 'brick' ? '#deebff' : '#'+values[3]);
+  target.style.setProperty('--display', '"' + active.font + '", "Segoe UI", sans-serif');
+  target.dataset.theme = active.slug;
+  target.dataset.light = String(Boolean(active.light));
 }
 const artwork: Record<string,string> = {
   modern:'<path d="M7 22h3v-6H7zm6 0h3V9h-3zm6 0h3V5h-3z" fill="currentColor" stroke="none"/>',
@@ -43,6 +62,7 @@ const artwork: Record<string,string> = {
   gilt:'<path d="M14 4 24 11l-10 13L4 11zm-10 7h20M14 4l-5 7 5 13 5-13zm-3-2h6"/>',
   minimal:'<path d="M5 8h18M5 14h12M5 20h15"/><circle cx="23" cy="14" r="1.5" fill="currentColor"/>',
   hud:'<circle cx="14" cy="14" r="9"/><circle cx="14" cy="14" r="3"/><path d="M14 2v5m0 14v5M2 14h5m14 0h5m-12 0 7-6"/>',
+  windows:'<rect x="4" y="4" width="9" height="9" rx="1.5"/><rect x="15" y="4" width="9" height="9" rx="1.5"/><rect x="4" y="15" width="9" height="9" rx="1.5"/><rect x="15" y="15" width="9" height="9" rx="1.5"/>',
 };
 export function emblem(slug: string): string {
   return '<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + artwork[slug] + '</svg>';
@@ -65,6 +85,7 @@ const scenes: Record<string,string> = {
   gilt:'<path d="M112 44V6m0 38L93 11m19 33 19-33m-19 33L79 25m33 19 33-19M76 44a36 36 0 0 1 72 0M62 44h94"/>',
   minimal:'<path d="M94 22h62M118 33h38"/><circle cx="82" cy="22" r="3" fill="currentColor"/>',
   hud:'<path d="M66 40h46M68 40v-9m9 9v-5m9 5v-5m9 5v-9m9 9v-5M132 2v9m0 26v9m-22-22h9m26 0h10"/><circle cx="132" cy="24" r="17"/><circle cx="132" cy="24" r="7"/>',
+  windows:'<rect x="78" y="8" width="32" height="16" rx="4"/><rect x="114" y="8" width="32" height="16" rx="4"/><rect x="78" y="28" width="32" height="14" rx="4"/><rect x="114" y="28" width="32" height="14" rx="4"/>',
 };
 export function scene(slug: string): string {
   return '<svg viewBox="0 0 160 48" preserveAspectRatio="xMaxYMid slice" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + scenes[slug] + '</svg>';

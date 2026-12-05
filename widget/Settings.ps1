@@ -3,7 +3,8 @@ param(
     [ValidateSet('tauri','winui','wpf')][string]$Interface = 'tauri',
     [switch]$SmokeTest,
     [switch]$FirstRun,
-    [string]$PreviewDirectory
+    [string]$PreviewDirectory,
+    [string]$PreviewStyle = 'Modern'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -63,7 +64,7 @@ function New-Text($text, $size, $weight) {
 }
 
 if ($SmokeTest) {
-    $initialPrefs = [pscustomobject]@{ providers = @('Claude','OpenRouter') }
+    $initialPrefs = [pscustomobject]@{ providers = @('Claude','OpenRouter'); style = $PreviewStyle }
 } else {
     try { $initialPrefs = Read-Preferences } catch { $initialPrefs = [pscustomobject]@{} }
 }
@@ -86,16 +87,73 @@ if ([Windows.SystemParameters]::HighContrast) {
         Warning = [Windows.SystemColors]::WindowTextBrush
     }
     foreach ($name in $colors.Keys) { $window.Resources[$name] = $colors[$name] }
-} elseif ($initialPrefs.style) {
+} else {
     $palette = Get-Content -LiteralPath "$PSScriptRoot/themes.json" -Raw | ConvertFrom-Json
-    $theme = $palette | Where-Object name -eq $initialPrefs.style | Select-Object -First 1
+    $styleName = if ($initialPrefs.style) { $initialPrefs.style } else { 'Modern' }
+    $theme = $palette | Where-Object name -eq $styleName | Select-Object -First 1
     if ($theme) {
-        $color = [Windows.Media.ColorConverter]::ConvertFromString('#' + ($theme.colors -split ' ')[6])
-        $tint = [Windows.Media.Color]::FromRgb(
-            [byte]([int]$color.R + (255 - [int]$color.R) * .5),
-            [byte]([int]$color.G + (255 - [int]$color.G) * .5),
-            [byte]([int]$color.B + (255 - [int]$color.B) * .5))
-        $window.Resources['Accent'] = [Windows.Media.SolidColorBrush]::new($tint)
+        $colorString = $theme.colors
+        if ($theme.id -eq 'windows' -and $theme.lightColors) {
+            try {
+                $appsLight = (Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name 'AppsUseLightTheme' -ErrorAction SilentlyContinue).AppsUseLightTheme
+                if ($appsLight -eq 1) { $colorString = $theme.lightColors }
+            } catch {}
+        }
+        $c = ($colorString -split ' ') | ForEach-Object { [Windows.Media.ColorConverter]::ConvertFromString('#' + $_) }
+        # [0]=surface/canvas, [1]=card, [2]=ink, [3]=muted, [4]=edge, [5]=track, [6]=accent, [7]=warn
+        function Mix-Color($a, $b, [double]$t) {
+            [Windows.Media.Color]::FromRgb(
+                [byte]([int]$a.R + ([int]$b.R - [int]$a.R) * $t),
+                [byte]([int]$a.G + ([int]$b.G - [int]$a.G) * $t),
+                [byte]([int]$a.B + ([int]$b.B - [int]$a.B) * $t))
+        }
+        function Get-Luminance($col) {
+            $r = $col.R / 255.0; $g = $col.G / 255.0; $b = $col.B / 255.0
+            $rl = if ($r -le 0.04045) { $r / 12.92 } else { [Math]::Pow(($r + 0.055) / 1.055, 2.4) }
+            $gl = if ($g -le 0.04045) { $g / 12.92 } else { [Math]::Pow(($g + 0.055) / 1.055, 2.4) }
+            $bl = if ($b -le 0.04045) { $b / 12.92 } else { [Math]::Pow(($b + 0.055) / 1.055, 2.4) }
+            return 0.2126 * $rl + 0.7152 * $gl + 0.0722 * $bl
+        }
+        $canvasCol = $c[0]
+        $surfaceCol = $c[1]
+        $inkCol = $c[2]
+        $mutedCol = $c[3]
+        $lineCol = $c[4]
+        $accentCol = $c[6]
+        $warnCol = $c[7]
+        $hoverCol = Mix-Color $surfaceCol $accentCol 0.12
+        $accentInkCol = if ((Get-Luminance $accentCol) -gt 0.35) {
+            [Windows.Media.Color]::FromRgb(16, 21, 28)
+        } else {
+            [Windows.Media.Color]::FromRgb(255, 255, 255)
+        }
+        $map = @{
+            Canvas    = $canvasCol
+            Surface   = $surfaceCol
+            Hover     = $hoverCol
+            Line      = $lineCol
+            Ink       = $inkCol
+            Muted     = $mutedCol
+            Accent    = $accentCol
+            AccentInk = $accentInkCol
+            Warning   = $warnCol
+        }
+        foreach ($key in $map.Keys) {
+            $brush = [Windows.Media.SolidColorBrush]::new($map[$key])
+            $brush.Freeze()
+            $window.Resources[$key] = $brush
+        }
+        $isDarkTheme = (Get-Luminance $canvasCol) -lt 0.35
+        if ($isDarkTheme) {
+            $window.Add_SourceInitialized({
+                try {
+                    Add-Type -Namespace Win32 -Name Dwm -MemberDefinition '[System.Runtime.InteropServices.DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int val, int size);' -ErrorAction SilentlyContinue
+                    $hwnd = ([Windows.Interop.WindowInteropHelper]::new($window)).Handle
+                    $val = 1
+                    [Win32.Dwm]::DwmSetWindowAttribute($hwnd, 20, [ref]$val, 4) | Out-Null
+                } catch {}
+            })
+        }
     }
 }
 $window.Height = [Math]::Min($window.Height, [Windows.SystemParameters]::WorkArea.Height - 16)
@@ -167,17 +225,20 @@ $other = $window.FindName('OtherProviders')
 $checks = [ordered]@{}
 $connectionLabels = @{}
 $readerTools = if (!$SmokeTest) { Get-QuotaDeskTools }
+$tileColor = $window.FindResource('Surface').Color
+$logoSide = if ($tileColor.R * 299 + $tileColor.G * 587 + $tileColor.B * 114 -gt 150000) { 'light' } else { 'dark' }
 foreach ($name in $providerNames) {
     $check = [Windows.Controls.CheckBox]::new()
     $check.Style = $window.FindResource('Provider')
     $check.IsChecked = $name -in $initialProviders
     [Windows.Automation.AutomationProperties]::SetName($check, $name)
     $row = [Windows.Controls.DockPanel]::new()
-    $panel = $other
-    if ($logos.Contains($name)) {
-        $panel = $core
+    $panel = if ($logos.Contains($name)) { $core } else { $other }
+    $logoPath = Join-Path $PSScriptRoot "logos/variants/$logoSide/$($catalog.$name).png"
+    if (Test-Path -LiteralPath $logoPath -PathType Leaf) {
         $icon = [Windows.Controls.Image]::new()
-        $icon.Source = [Windows.Media.Imaging.BitmapFrame]::Create([Uri]::new((Join-Path $PSScriptRoot "logos/$($logos[$name])")))
+        $icon.Source = [Windows.Media.Imaging.BitmapFrame]::Create([Uri]::new($logoPath))
+        [Windows.Media.RenderOptions]::SetBitmapScalingMode($icon, [Windows.Media.BitmapScalingMode]::HighQuality)
         $icon.Width = $icon.Height = 17
         $icon.Margin = [Windows.Thickness]::new(0,0,8,0)
         $null = $row.Children.Add($icon)
@@ -317,6 +378,11 @@ public static class QuotaDeskSettingsWindow
     [DllImport("user32.dll")] static extern bool EnumWindows(WindowVisitor visitor, IntPtr parameter);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int limit);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string windowClass, string title);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr hwnd, int command);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wp, IntPtr lp);
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
@@ -324,6 +390,15 @@ public static class QuotaDeskSettingsWindow
     {
         int enabled = 1;
         DwmSetWindowAttribute(hwnd, 20, ref enabled, sizeof(int));
+    }
+
+    public static void ShowExisting()
+    {
+        var hwnd = FindWindow(null, "Quota Desk Settings");
+        if (hwnd == IntPtr.Zero) hwnd = FindWindow(null, "Set up Quota Desk");
+        if (hwnd == IntPtr.Zero) return;
+        if (IsIconic(hwnd)) ShowWindowAsync(hwnd, 9); // SW_RESTORE
+        if (!SetForegroundWindow(hwnd)) BringWindowToTop(hwnd);
     }
 
     public static bool CloseWidget(int pid)
@@ -391,7 +466,12 @@ $mutex = [Threading.Mutex]::new($false, 'Local\QuotaDeskSettings')
 $lockTaken = $false
 try {
     try { $lockTaken = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $lockTaken = $true }
-    if ($lockTaken) { $connectionTimer.Start(); $null = $window.ShowDialog() }
+    if ($lockTaken) {
+        $connectionTimer.Start()
+        $null = $window.ShowDialog()
+    } else {
+        [QuotaDeskSettingsWindow]::ShowExisting()
+    }
 } finally {
     $connectionTimer.Stop()
     if ($lockTaken) { $mutex.ReleaseMutex() }

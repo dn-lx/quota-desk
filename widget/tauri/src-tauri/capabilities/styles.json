@@ -1,0 +1,5 @@
+{
+  "identifier": "quota-styles",
+  "windows": ["styles"],
+  "permissions": ["core:window:allow-close"]
+}

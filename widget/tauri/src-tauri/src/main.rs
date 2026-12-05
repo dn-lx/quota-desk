@@ -11,7 +11,11 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use tauri::{Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+
+const STYLES: &str = include_str!("../../../themes.json");
+const PROVIDERS: &str = include_str!("../../../providers.json");
+const SIGN_IN: &str = include_str!("../../../provider-sign-in.json");
 
 struct Widget {
     root: PathBuf,
@@ -20,20 +24,21 @@ struct Widget {
 }
 
 #[tauri::command]
-async fn read_usage(state: State<'_, Widget>) -> Result<Value, String> {
+async fn read_usage(state: State<'_, Widget>, fresh: Option<bool>) -> Result<Value, String> {
     let root = state.root.clone();
-    tauri::async_runtime::spawn_blocking(move || fetch(root))
+    tauri::async_runtime::spawn_blocking(move || fetch(root, fresh.unwrap_or(false)))
         .await
         .map_err(|_| "Quota reader stopped".to_owned())?
 }
 
-fn fetch(root: PathBuf) -> Result<Value, String> {
+fn fetch(root: PathBuf, fresh: bool) -> Result<Value, String> {
     let shell = PathBuf::from(std::env::var_os("SystemRoot").ok_or("Windows path unavailable")?)
         .join("System32/WindowsPowerShell/v1.0/powershell.exe");
     let script = root.join("read.ps1");
     let mut child = Command::new(shell)
         .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
         .arg(script)
+        .args(["-MaxAgeSeconds", if fresh { "0" } else { "20" }])
         .current_dir(root)
         .creation_flags(0x0800_0000)
         .stdout(Stdio::piped())
@@ -80,13 +85,14 @@ fn load_preferences(state: State<'_, Widget>) -> Value {
 #[tauri::command]
 fn save_preferences(state: State<'_, Widget>, prefs: Value) -> Result<(), String> {
     let _guard = state.saving.lock().map_err(|_| "Settings busy")?;
+    let catalog: Value = serde_json::from_str(PROVIDERS).map_err(|_| "Invalid provider catalog")?;
     let safe = json!({
         "interface": prefs.get("interface"),
         "x": prefs.get("x").and_then(Value::as_f64),
         "y": prefs.get("y").and_then(Value::as_f64),
         "topmost": prefs.get("topmost").and_then(Value::as_bool).unwrap_or(false),
         "style": prefs.get("style").and_then(Value::as_str).filter(|s| s.len() <= 32),
-        "providers": prefs.get("providers").and_then(Value::as_array).map(|p| p.iter().filter_map(Value::as_str).filter(|n| ["Codex / ChatGPT","Claude","Antigravity","GitHub Copilot","Cursor","Grok","Kimi","Z.ai","Alibaba","OpenCode Go","Minimax","DeepSeek","OpenRouter","ElevenLabs","Devin"].contains(n)).collect::<Vec<_>>())
+        "providers": prefs.get("providers").and_then(Value::as_array).map(|p| p.iter().filter_map(Value::as_str).filter(|n| catalog.get(*n).is_some()).collect::<Vec<_>>())
     });
     fs::create_dir_all(state.preferences.parent().ok_or("Settings path missing")?).map_err(|_| "Cannot create settings folder")?;
     let temp = state.preferences.with_extension("tmp");
@@ -102,6 +108,76 @@ fn open_settings(state: State<'_, Widget>) -> Result<(), String> {
         .creation_flags(0x0800_0000).spawn().map_err(|_| "Could not open settings".to_owned())?;
     Ok(())
 }
+
+#[tauri::command]
+async fn sign_in_provider(state: State<'_, Widget>, provider: String) -> Result<&'static str, String> {
+    let catalog: Value = serde_json::from_str(SIGN_IN).map_err(|_| "Invalid sign-in catalog")?;
+    if catalog.get(&provider).is_none() {
+        return Err("Unknown provider".into());
+    }
+    let root = state.root.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let shell = PathBuf::from(std::env::var_os("SystemRoot").ok_or("Windows path unavailable")?)
+            .join("System32/WindowsPowerShell/v1.0/powershell.exe");
+        let status = Command::new(shell)
+            .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
+            .arg(root.join("Open-ProviderSignIn.ps1"))
+            .args(["-Provider", &provider])
+            .creation_flags(0x0800_0000)
+            .status()
+            .map_err(|_| "Could not open provider sign-in")?;
+        match status.code() {
+            Some(0) => Ok("signed-in"),
+            Some(2) => Ok("browser"),
+            Some(3) => Ok("client"),
+            _ => Err("Provider sign-in did not finish".into()),
+        }
+    })
+    .await
+    .map_err(|_| "Provider sign-in stopped".to_owned())?
+}
+
+#[tauri::command]
+async fn open_styles(app: AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("styles") {
+        window.unminimize().map_err(|error| error.to_string())?;
+        return window.set_focus().map_err(|error| error.to_string());
+    }
+    let (width, height) = app.primary_monitor().ok().flatten().map_or((640.0, 674.0), |monitor| {
+        let area = monitor.work_area().size.to_logical::<f64>(monitor.scale_factor());
+        ((area.width - 24.0).clamp(360.0, 640.0), (area.height - 54.0).clamp(340.0, 674.0))
+    });
+    let window = WebviewWindowBuilder::new(&app, "styles", WebviewUrl::App("index.html?view=styles".into()))
+        .title("Quota Desk Styles")
+        .inner_size(width, height)
+        .min_inner_size(360.0, 340.0)
+        .center()
+        .drag_and_drop(false)
+        .build()
+        .map_err(|error| error.to_string())?;
+    window.on_window_event(move |event| {
+        if matches!(event, WindowEvent::Destroyed) {
+            let _ = app.emit_to("main", "quota-style", json!({ "name": null, "commit": false }));
+        }
+    });
+    Ok(())
+}
+
+#[tauri::command]
+fn change_style(window: WebviewWindow, name: Option<String>, commit: bool) -> Result<(), String> {
+    if window.label() != "styles" {
+        return Err("Open the Style chooser to change themes".into());
+    }
+    if let Some(ref name) = name {
+        let themes: Vec<Value> = serde_json::from_str(STYLES).map_err(|_| "Invalid theme catalog")?;
+        if !themes.iter().any(|theme| theme["name"].as_str() == Some(name)) {
+            return Err("Unknown theme".into());
+        }
+    }
+    window.emit_to("main", "quota-style", json!({ "name": name, "commit": commit }))
+        .map_err(|error| error.to_string())
+}
+
 fn main() {
     let root = std::env::args_os().nth(1).map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."));
@@ -115,8 +191,15 @@ fn main() {
                 let _ = note.set_focus();
             }
         }))
+        .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, WindowEvent::Destroyed) {
+                if let Some(styles) = window.get_webview_window("styles") {
+                    let _ = styles.close();
+                }
+            }
+        })
         .manage(Widget { root, preferences, saving: Mutex::new(()) })
-        .invoke_handler(tauri::generate_handler![read_usage, load_preferences, save_preferences, open_settings])
+        .invoke_handler(tauri::generate_handler![read_usage, load_preferences, save_preferences, open_settings, open_styles, change_style, sign_in_provider])
         .run(tauri::generate_context!())
         .expect("Could not run Quota Desk");
 }
