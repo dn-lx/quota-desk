@@ -1,39 +1,69 @@
 # Quota Desk
 
-Quota Desk is a Windows desktop widget for checking AI subscription usage and reset times, built with Tauri.
+Quota Desk is a Windows desktop widget that shows how much of your AI subscriptions you have used and when each limit resets. It reads Codex / ChatGPT, Claude, Antigravity and GitHub Copilot out of the box.
 
-## Download for Windows
+<p>
+  <a href="https://github.com/dn-lx/quota-desk/releases/latest/download/QuotaDesk-x64-Setup.exe"><b>⬇ Download Quota Desk for Windows 11 (x64)</b></a>
+  <br>
+  <sub><a href="https://github.com/dn-lx/quota-desk/releases/latest">Release notes and checksum</a> · unsigned build · installs for your user only</sub>
+</p>
 
-Get the **Windows 11 x64 setup** from [GitHub Releases](https://github.com/dn-lx/quota-desk/releases). Run the setup file, then open Quota Desk from Start. Setup includes the quota reader and its runtime. Connect your chosen accounts through their provider apps. The first release is an unsigned preview.
+<img src="docs/images/widget.png" width="440" alt="The Quota Desk widget: the tightest limit at the top, then 5-hour, weekly and monthly usage for each provider">
 
-Open **Settings → Desktop** to enable the **Mini widget**, the **System tray icon**, or both. Drag anywhere on the floating mini widget or enable **Show on the taskbar** to place it near the clock. Each gauge shows the provider's highest-used weekly quota, or its highest-used quota overall when no weekly quota is available. Hover over a gauge or focus it with the keyboard to see all reported limits and reset countdowns.
+All screenshots show sample data.
+
+## Install
+
+1. Download [QuotaDesk-x64-Setup.exe](https://github.com/dn-lx/quota-desk/releases/latest/download/QuotaDesk-x64-Setup.exe) and open it.
+2. The build is not code-signed yet, so Windows SmartScreen may warn you. If you trust this repository, select **More info**, then **Run anyway**.
+3. Follow the setup. The desktop shortcut is optional. No administrator rights are needed.
+4. Open **Quota Desk** from Start, then sign in to your providers through their own apps. A provider without a reading offers a sign-in button.
+
+Setup includes the quota reader and its Node.js runtime. If WebView2 is missing, setup starts Microsoft's installer for it. To update, run the newer setup over the installed app; your preferences are kept. To remove it, use **Settings → Apps** in Windows.
+
+## Mini widget, taskbar and tray
+
+Turn these on in **Settings → Desktop**.
+
+| View | Preview |
+| --- | --- |
+| **Mini widget**: floats anywhere on screen. Drag it from any point. | <img src="docs/images/mini.png" width="272" alt="Floating mini widget with one usage ring per provider"> |
+| **Show on the taskbar**: places the mini widget at the right end of the taskbar, next to the clock area. | <img src="docs/images/taskbar.png" width="249" alt="Mini widget in its taskbar form"> |
+| **System tray icon**: opens a compact panel from the notification area. | <img src="docs/images/tray.png" width="320" alt="Tray panel listing each provider with its usage and reset countdown"> |
+
+These views show each provider's weekly quota (the highest one when there are several), or its highest-used quota when it has no weekly limit. Hover over a gauge or focus it with the keyboard to see every reported limit and reset countdown.
+
+## Details and styles
+
+Select a provider in the widget to see its plan, reset times, pace and an estimate of when a limit runs out. **Style** offers 17 themes.
+
+<p>
+  <img src="docs/images/details.png" width="320" alt="Subscription details with usage, remaining share, reset time and pace for each limit">
+  <img src="docs/images/styles.png" width="302" alt="The style gallery with 17 themes">
+</p>
+
+## Providers and privacy
+
+Quota Desk reads usage through [quota-axi](https://www.npmjs.com/package/quota-axi) and, for Antigravity, its own command-line tool when installed. Sign-in happens in the provider's app, and the credentials stay with those tools. Additional providers in [providers.json](widget/providers.json) start disabled; enable them in **Settings → Providers**. Missing readings show as unavailable and cached readings as out of date. Usage refreshes every five minutes, and preferences are stored under `%LOCALAPPDATA%/OrchestraWidget`.
 
 ## Run from source
 
-Open [Launch.cmd](widget/Launch.cmd), then select the gear to manage providers. Use **Style** on the widget to choose from the 17 themes.
-
-To add **Quota Desk** to the desktop and Start menu, run this from the checkout:
+Open [Launch.cmd](widget/Launch.cmd). To add **Quota Desk** to the desktop and Start menu from the checkout:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File widget/Install-Shortcuts.ps1
 ```
 
-In Windows Start, search for **Quota Desk**, right-click the app, and select **Pin to taskbar**. If you move the checkout, run the shortcut installer again to update the launcher.
-
-The default subscriptions are Codex / ChatGPT, Claude, Antigravity and GitHub Copilot. Additional providers in widget/providers.json start disabled. Enabling one reads the account configured in quota-axi. Sign in through the provider client. Missing readings show unavailable, and cached readings show stale.
+To pin it, search for **Quota Desk** in Start, right-click the app and select **Pin to taskbar**. If you move the checkout, run the shortcut installer again.
 
 ## Setup for developers
 
-Windows PowerShell 5.1 and .NET Framework provide WPF for Settings and the mini widget and tray panel from a fresh checkout. Install quota-axi and, for direct Antigravity readings, agy. Existing Orchestra tool directories and PATH are supported. Credentials remain with those tools.
+Windows PowerShell 5.1 and .NET Framework provide WPF for Settings, the mini widget and the tray panel from a fresh checkout. Install quota-axi and, for direct Antigravity readings, agy. Existing Orchestra tool directories and PATH are supported.
 
-For the widget, install Node.js, Rust, Microsoft C++ Build Tools, and WebView2. Run `npm ci` in `widget/tauri`, then run [Publish-Tauri.ps1](widget/Publish-Tauri.ps1) from the repository root. Native builds are stored locally under `.orchestra`.
+For the widget, install Node.js, Rust, Microsoft C++ Build Tools and WebView2. Run `npm ci` in `widget/tauri`, then run [Publish-Tauri.ps1](widget/Publish-Tauri.ps1) from the repository root. Native builds are stored locally under `.orchestra`. See the [installer build guide](installer/README.md) to create and publish a release.
 
 ## Verification
 
-Run [test.ps1](widget/test.ps1) with Windows PowerShell `-STA` for quota fixtures. The Tauri browser checks cover sixteen themes, contrast, keyboard focus, and layout. See the [Tauri build and preview guide](widget/tauri/README.md).
+Run [test.ps1](widget/test.ps1) with Windows PowerShell `-STA` for quota fixtures, and [test-companion.ps1](widget/test-companion.ps1) for the mini widget. The Tauri browser checks cover all 17 themes, contrast, keyboard focus and layout; see the [Tauri build and preview guide](widget/tauri/README.md).
 
-Quota Desk reads existing preferences from `%LOCALAPPDATA%/OrchestraWidget/position.json`. It refreshes every five minutes. Use the widget's controls to refresh immediately or keep it on top.
-
-Provider icon licensing is in widget/logos/LICENSE.
-
-See the [Windows installer build guide](installer/README.md) to create and verify a release package.
+Provider icon licensing is in [widget/logos/LICENSE](widget/logos/LICENSE).
