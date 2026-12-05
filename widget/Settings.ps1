@@ -310,7 +310,10 @@ function Update-Connections {
         } elseif ($reading.Status) { $reading.Status } else { 'Not connected' }
         $checks[$name].ToolTip = $message
         if ($connectionLabels.ContainsKey($name)) {
-            $connectionLabels[$name].Text = $short
+            $firstRunHint = $FirstRun -and $logos.Contains($name) -and $short -ne 'Connected'
+            $connectionLabels[$name].Text = if ($firstRunHint) { $message } else { $short }
+            $connectionLabels[$name].TextWrapping = if ($firstRunHint) { 'Wrap' } else { 'NoWrap' }
+            $connectionLabels[$name].TextTrimming = if ($firstRunHint) { 'None' } else { 'CharacterEllipsis' }
             $connectionLabels[$name].Visibility = if ($logos.Contains($name) -or $reading) { 'Visible' } else { 'Collapsed' }
         }
     }
@@ -357,6 +360,18 @@ if ($SmokeTest) {
     if (!$save.IsEnabled -or $count.Text -ne '1 selected') { throw 'Changing providers did not enable Save.' }
     $checks.Claude.IsChecked = $true
     if ($save.IsEnabled -or $count.Text -ne '2 selected') { throw 'Reverting providers did not reset Save.' }
+    $tabControl = $window.FindName('SettingsTabs')
+    foreach ($index in 0..2) {
+        $tabControl.SelectedIndex = $index
+        if ($tabControl.SelectedIndex -ne $index) { throw "Settings tab $index could not be selected." }
+    }
+    foreach ($toggle in @($mini, $tray)) {
+        $previous = $toggle.IsChecked
+        $toggle.IsChecked = -not $previous
+        if (!$save.IsEnabled) { throw 'Changing a Desktop toggle did not enable Save.' }
+        $toggle.IsChecked = $previous
+        if ($save.IsEnabled) { throw 'Reverting a Desktop toggle did not reset Save.' }
+    }
     $temp = Join-Path ([IO.Path]::GetTempPath()) ("QuotaDesk-settings-{0}.json" -f [Guid]::NewGuid())
     $statePath = $temp
     try {

@@ -467,6 +467,7 @@ async function refreshUsage(fresh = false) {
     providers = reading;
     lastRead = new Date();
     showUpdateAge = true;
+    status.classList.remove('error');
     renderProviders();
     if (!native && fresh) tell('Last checked '+clock(lastRead));
   } catch {
