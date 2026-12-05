@@ -4,11 +4,10 @@ import { LogicalSize, PhysicalPosition } from '@tauri-apps/api/dpi';
 import { listen } from '@tauri-apps/api/event';
 import catalog from '../../providers.json';
 import signInCatalog from '../../provider-sign-in.json';
-import appIcon from '../src-tauri/icons/icon.ico?url';
-import { emblem, resolveTheme, scene, setTokens, themes, type Theme } from './themes';
+import { resolveTheme, setTokens, themes, type Theme } from './themes';
 import './style.css';
 
-type Quota = { Label: string; Kind: string; Used: number; Reset: string };
+type Quota = { Label: string; Kind: string; Used: number; Reset: string; ResetsAt?: string };
 type Provider = { Name: string; Status: string; Windows: Quota[] };
 type Preferences = { x?: number; y?: number; topmost?: boolean; style?: string; providers?: string[]; interface?: string };
 
@@ -20,9 +19,12 @@ const logos = import.meta.glob<string>('../../logos/variants/*/*.png', { eager:t
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const note = byId('note');
 const list = byId('providers');
+const hero = byId('tightest');
+const status = byId('status');
 const gallery = byId<HTMLDialogElement>('gallery');
 const details = byId<HTMLDialogElement>('details');
 const styles = byId<HTMLButtonElement>('styles');
+const settings = byId<HTMLButtonElement>('settings');
 const refresh = byId<HTMLButtonElement>('refresh');
 const pin = byId<HTMLButtonElement>('pin');
 const close = byId<HTMLButtonElement>('close');
@@ -32,7 +34,7 @@ const stylePanel = standaloneStyles ? byId('styles-window') : gallery;
 stylePanel.append(byId<HTMLTemplateElement>('style-panel').content.cloneNode(true));
 
 const icons = {
-  style:'<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="3.5"/><rect x="4" y="13" width="7" height="7" rx="3.5"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+  style:'<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17" fill="currentColor" stroke="none"/>',
   settings:'<path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   refresh:'<path d="M20 6v5h-5m5 0A8 8 0 1 0 19 17"/>',
   pin:'<path d="m9 4 6 0-1 6 4 4H6l4-4zm3 10v6"/>',
@@ -43,11 +45,10 @@ const icons = {
 function icon(name: keyof typeof icons) {
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + icons[name] + '</svg>';
 }
-for (const [button, name] of [[byId('settings'),'settings'],[refresh,'refresh'],[pin,'pin'],[close,'close'],[byId('dismiss'),'close'],[byId('dismiss-details'),'close']] as const) {
+for (const [button, name] of [[styles,'style'],[settings,'settings'],[refresh,'refresh'],[pin,'pin'],[close,'close'],[byId('dismiss'),'close'],[byId('dismiss-details'),'close']] as const) {
   button.innerHTML = icon(name);
   button.title = button.getAttribute('aria-label') ?? '';
 }
-styles.insertAdjacentHTML('afterbegin',icon('style'));
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', value = '') {
   const node = document.createElement(tag);
@@ -56,13 +57,43 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', 
   return node;
 }
 
+const minute = 60_000;
+const hour = 60 * minute;
+const day = 24 * hour;
+const weekday = new Intl.DateTimeFormat('en-GB',{weekday:'short'});
+const dateLabel = new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short'});
+const localClock = new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const fixtureMode = !native && params.get('fixture');
-const fixture: Provider[] = names.map((Name,i) => ({
-  Name, Status:'Current', Windows: [
-    ['5-hour session','Weekly'], ['5-hour session','Weekly'], ['Gemini / 5-hour','Gemini / weekly','Claude + GPT / 5-hour','Claude + GPT / weekly'], ['Chat','Completions','Premium requests']
-  ][i].map((Label,j) => ({Label,Kind:i===3?'monthly':j%2?'weekly':'session',Used:Math.min(96,24+13*i+13*j),Reset:'Resets Wed 2 Dec, 04:16'}))
-}));
-if (fixtureMode === 'auth') fixture[1].Status = 'Stale / sign in again';
+const fixtureTime = Math.floor(Date.now()/minute)*minute;
+function fixtureQuota(Label: string, Used: number, Kind: string, offset?: number): Quota {
+  const reset = offset === undefined ? undefined : new Date(fixtureTime + offset);
+  return {Label,Kind,Used,Reset:reset ? 'Resets '+weekday.format(reset)+' '+dateLabel.format(reset)+', '+clock(reset) : 'Reset time unavailable',
+    ResetsAt:reset?.toISOString() ?? ''};
+}
+const fixture: Provider[] = [
+  {Name:names[0],Status:'Current',Windows:[
+    fixtureQuota('5-hour session',0,'session',5*hour),
+    fixtureQuota('Weekly',13,'weekly',6*day+2*hour),
+  ]},
+  {Name:names[1],Status:'Stale / sign in again',Windows:[
+    fixtureQuota('5-hour session',18,'session',48*minute),
+    fixtureQuota('Weekly',fixtureMode === 'auth' || fixtureMode === 'stale' ? 92 : 62,'weekly',
+      fixtureMode === 'stale' ? undefined : 2*day+19*hour),
+  ]},
+  {Name:names[2],Status:'Current',Windows:[
+    fixtureQuota('Gemini / 5-hour',0,'session',5*hour),
+    fixtureQuota('Gemini / weekly',70,'weekly',3*day+hour),
+    fixtureQuota('Claude and GPT / 5-hour',0,'session'),
+    fixtureQuota('Claude and GPT / weekly',57,'weekly',5*day+23*hour),
+  ]},
+  {Name:names[3],Status:'Current',Windows:[
+    fixtureQuota('Chat',0,'monthly',26*day+hour),
+    fixtureQuota('Completions',0,'monthly',26*day+hour),
+    fixtureQuota('Premium requests',43,'monthly',26*day+hour),
+  ]},
+];
+if (fixtureMode === 'stale') fixture.forEach(provider=>{ provider.Status = 'Stale reading'; });
+if (fixtureMode === 'empty') fixture.forEach(provider=>{ provider.Windows = []; });
 if (fixtureMode === 'catalog') {
   for (const Name of Object.keys(catalog)) {
     if (!names.includes(Name)) fixture.push({Name,Status:'Sign in to read usage',Windows:[]});
@@ -74,11 +105,20 @@ let theme = themes[0];
 let committedTheme = themes[0];
 let preferences: Preferences = {};
 let lastRead: Date | undefined;
+let showUpdateAge = false;
 let busy = false;
 let freshPending = false;
 let detailName: string | undefined;
 const signIns = new Map<string,{busy: boolean; message: string; error?: boolean}>();
 const usageNumber = new Intl.NumberFormat(undefined,{maximumFractionDigits:1});
+const shortLabels = new Map([
+  ['5-hour session','5-hour'],
+  ['Gemini / 5-hour','Gemini 5h'],
+  ['Gemini / weekly','Gemini week'],
+  ['Claude and GPT / 5-hour','Claude+GPT 5h'],
+  ['Claude and GPT / weekly','Claude+GPT week'],
+  ['Premium requests','Premium'],
+]);
 
 function applyStyle(next: Theme, commit = true) {
   theme = next;
@@ -86,10 +126,8 @@ function applyStyle(next: Theme, commit = true) {
     committedTheme = next;
     preferences.style = theme.name;
   }
-  setTokens(document.documentElement, theme);
+  setTokens(document.documentElement, resolveTheme(theme));
   byId('style-name').textContent = theme.name;
-  byId('emblem').innerHTML = emblem(theme.slug);
-  byId('scene').innerHTML = scene(theme.slug);
   renderProviders();
 }
 
@@ -102,30 +140,15 @@ function gauge(used: number) {
   return meter;
 }
 
-// A half-scale note that shares the live theme materials; the values are illustrative.
 function miniature(choice: Theme) {
   const active = resolveTheme(choice);
   const mini = element('span','mini');
   mini.setAttribute('aria-hidden','true');
   setTokens(mini,active);
-  mini.style.setProperty('--provider','#'+active.providers.split(' ')[0]);
-  const head = element('span','mini-head');
-  const mark = element('span','mark');
-  mark.innerHTML = emblem(choice.slug);
-  head.append(mark,element('span','mini-title','Quota Desk'));
-  const tools = element('span','mini-tools');
-  tools.append(...Array.from({length:4},()=>element('i')));
-  const card = element('span','mini-card card');
-  const title = element('span','mini-card-head');
-  title.append(element('i'),element('b'));
-  card.append(title,...([[64,''],[38,'dashed'],[88,'']] as const).map(([used,kind])=>{
-    const row = element('span','mini-row');
-    const meter = gauge(used);
-    if (kind) meter.classList.add(kind);
-    row.append(element('i'),meter,element('b'));
-    return row;
-  }));
-  mini.append(head,tools,card);
+  const [first,second] = active.providers.split(' ');
+  mini.style.setProperty('--swatch-first','#'+first);
+  mini.style.setProperty('--swatch-second','#'+second);
+  mini.append(element('span','mini-ring'),element('span','mini-bar'),element('span','mini-bar second'));
   return mini;
 }
 
@@ -134,23 +157,101 @@ function providerLogo(name: string, active: Theme) {
   const brand = logos[`../../logos/variants/${side}/${providerIds[name]}.png`];
   if (!brand) return;
   const badge = element('span','logo-badge');
-  const logo = new Image(18,18);
+  const logo = new Image(15,15);
   logo.src = brand;
   logo.alt = '';
   badge.append(logo);
   return badge;
 }
 
+function resetTime(quota: Quota) {
+  const time = Date.parse(quota.ResetsAt ?? '');
+  return new Date(time).getUTCFullYear() > 1971 ? time : undefined;
+}
+
+function countdown(time: number, now: number, shared: boolean) {
+  const left = time - now;
+  if (left <= 0) return 'due';
+  if (left < hour) return Math.floor(left/minute)+'m';
+  if (left < day) return Math.floor(left/hour)+'h '+Math.floor(left%hour/minute)+'m';
+  const days = Math.floor(left/day)+'d';
+  return shared ? days : days+' '+Math.floor(left%day/hour)+'h';
+}
+
+function renderTimes() {
+  const now = Date.now();
+  for (const node of note.querySelectorAll<HTMLElement>('[data-reset-time]')) {
+    const time = Number(node.dataset.resetTime);
+    const shared = node.classList.contains('shared-reset');
+    let text = countdown(time,now,shared);
+    if (shared) text = (node.dataset.monthly === 'true' ? 'monthly · ' : 'resets in ')+text;
+    if (node.classList.contains('hero-reset')) {
+      const localTime = new Date(time);
+      text = ' · resets in '+text+', '+weekday.format(localTime)+' '+clock(localTime);
+    }
+    if (node.textContent !== text) node.textContent = text;
+  }
+  if (lastRead && showUpdateAge) {
+    const age = Math.floor((now-lastRead.getTime())/minute);
+    const text = age > 0 ? 'Updated '+age+' min ago' : 'Updated just now';
+    if (status.textContent !== text) status.textContent = text;
+  }
+}
+
+function renderTightest(visible: Provider[], colorFor: (provider: Provider, index: number) => string) {
+  let best: {provider: Provider; quota: Quota; index: number} | undefined;
+  for (const [index, provider] of visible.entries()) {
+    const live = provider.Status === 'Current';
+    for (const quota of provider.Windows) {
+      const bestIsLive = best?.provider.Status === 'Current';
+      if (!best || (live && !bestIsLive) || (live === bestIsLive && quota.Used > best.quota.Used)) {
+        best = {provider,quota,index};
+      }
+    }
+  }
+  hero.hidden = !best;
+  if (!best) {
+    hero.replaceChildren();
+    return;
+  }
+  const {provider, quota, index} = best;
+  hero.style.setProperty('--provider',colorFor(provider,index));
+  const ring = element('div','hero-ring'+(quota.Used>=80?' warn':quota.Used===0?' zero':''));
+  ring.style.setProperty('--read',quota.Used+'%');
+  const percent = element('strong','',usageNumber.format(quota.Used));
+  percent.append(element('small','','%'),element('span','sr-only',' used'));
+  ring.append(percent);
+  const text = element('div','hero-copy');
+  const heading = element('h2','',provider.Status === 'Current' ? 'Tightest limit' : 'Tightest limit · last known');
+  heading.id = 'tightest-heading';
+  const summary = element('p','hero-summary');
+  summary.append(element('strong','',usageNumber.format(100-quota.Used)+'% left'));
+  const time = resetTime(quota);
+  if (time !== undefined) {
+    const reset = element('span','hero-reset');
+    reset.dataset.resetTime = String(time);
+    reset.title = quota.Reset;
+    summary.append(reset);
+  }
+  text.append(heading,element('p','hero-title',provider.Name+' · '+quota.Label),summary);
+  hero.replaceChildren(ring,text);
+}
+
 function renderProviders() {
   const active = resolveTheme(theme);
   const palette = active.providers.split(' ');
-  const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.provider : undefined;
+  const focused = list.contains(document.activeElement) ? document.activeElement as HTMLElement : undefined;
   const visible = providers.filter(provider => !preferences.providers || preferences.providers.includes(provider.Name));
-  list.replaceChildren(...visible.map((provider, i) => {
-    const card = element('section','provider card');
-    card.dataset.provider = provider.Name;
+  const colorFor = (provider: Provider, index: number) => {
     const coreIndex = names.indexOf(provider.Name);
-    card.style.setProperty('--provider','#'+palette[(coreIndex >= 0 ? coreIndex : i) % palette.length]);
+    return '#'+palette[(coreIndex >= 0 ? coreIndex : index) % palette.length];
+  };
+  renderTightest(visible,colorFor);
+  list.replaceChildren(...visible.map((provider, i) => {
+    const stale = provider.Windows.length > 0 && provider.Status !== 'Current';
+    const card = element('section',stale ? 'provider stale' : 'provider');
+    card.dataset.provider = provider.Name;
+    card.style.setProperty('--provider',colorFor(provider,i));
     const heading = element('h2');
     const show = element('button','provider-trigger');
     show.type = 'button';
@@ -164,39 +265,79 @@ function renderProviders() {
     heading.append(show);
     const header = element('header');
     header.append(heading);
-    if (signInActions[providerIds[provider.Name]] && /sign in/i.test(provider.Status)) {
-      const signIn = element('button','state sign-in');
+    if (stale) header.append(element('span','state','Out of date'));
+    const first = provider.Windows[0];
+    const firstReset = first ? resetTime(first) : undefined;
+    const sharedReset = firstReset !== undefined && provider.Windows.length >= 2 &&
+      provider.Windows.every(quota=>resetTime(quota) === firstReset);
+    if (sharedReset) {
+      const reset = element('span','shared-reset');
+      reset.dataset.resetTime = String(firstReset);
+      reset.dataset.monthly = String(provider.Name === 'GitHub Copilot');
+      reset.title = first.Reset;
+      header.append(reset);
+    }
+    const action = signInActions[providerIds[provider.Name]];
+    const signIn = action && /sign in/i.test(provider.Status) ? element('button','sign-in') : undefined;
+    if (signIn) {
       configureSignIn(signIn,provider);
       signIn.title = provider.Status;
       signIn.addEventListener('click',()=>void signInToProvider(provider.Name));
-      header.append(signIn);
-    } else if (provider.Status !== 'Current') {
-      header.append(element('span','state',provider.Status));
+      if (stale) header.append(signIn);
     }
     card.append(header);
     card.addEventListener('click',event=>{
       if (event.target instanceof Element && event.target.closest('.sign-in')) return;
       openDetails(provider.Name);
     });
-    for (const q of provider.Windows) {
-      const row = element('div','quota'+(q.Kind==='weekly'?' weekly':'')+(q.Used>=80?' warn':''));
-      const label = element('span','quota-name',q.Label.replace('Claude and GPT','Claude + GPT'));
+    if (!provider.Windows.length) {
+      const state = element('div','provider-status');
+      state.append(element('span','',provider.Status));
+      if (signIn) state.append(signIn);
+      card.append(state);
+    }
+    for (const [index,q] of provider.Windows.entries()) {
+      if (provider.Name === 'Antigravity' && q.Label.startsWith('Claude and GPT / ') &&
+          provider.Windows[index-1]?.Label.startsWith('Gemini / ')) {
+        card.append(element('div','quota-divider'));
+      }
+      const row = element('div','quota'+(q.Used>=80?' warn':q.Used===0?' zero':''));
+      const label = element('span','quota-name');
+      const short = shortLabels.get(q.Label);
+      if (short) {
+        const display = element('span','',short);
+        display.setAttribute('aria-hidden','true');
+        label.append(display,element('span','sr-only',q.Label));
+        label.title = q.Label;
+      } else {
+        label.textContent = q.Label;
+      }
       const usage = element('div','usage');
       const meter = gauge(q.Used);
       const percent = usageNumber.format(q.Used);
       const value = element('strong','',percent);
-      value.append(element('span','percent','%'));
-      value.setAttribute('aria-label',percent+'% used');
+      value.append(element('span','percent','%'),element('span','sr-only',' used'));
       usage.append(meter,value);
-      const reset = element('span','reset',q.Reset.replace(/^Resets /,''));
-      reset.title = q.Reset;
+      const reset = element('span','reset');
+      if (!sharedReset) {
+        const time = resetTime(q);
+        if (time !== undefined) reset.dataset.resetTime = String(time);
+        else reset.textContent = q.Used === 0 ? 'not started' : '-';
+        reset.title = q.Reset;
+      }
       row.append(label,usage,reset);
       card.append(row);
     }
     return card;
   }));
-  if (focused && !details.open) findTrigger(focused)?.focus({preventScroll:true});
+  const focusedName = focused?.closest<HTMLElement>('.provider')?.dataset.provider;
+  if (focusedName && !details.open) {
+    const trigger = findTrigger(focusedName);
+    const signIn = trigger?.closest('.provider')?.querySelector<HTMLButtonElement>('.sign-in:not(:disabled)');
+    (focused?.classList.contains('sign-in') ? signIn ?? trigger : trigger)?.focus({preventScroll:true});
+  }
   if (details.open) renderDetails();
+  renderTimes();
 }
 
 function findTrigger(name: string) {
@@ -207,31 +348,33 @@ function configureSignIn(button: HTMLButtonElement, provider: Provider) {
   const busy = signIns.get(provider.Name)?.busy ?? false;
   button.type = 'button';
   button.disabled = busy;
-  button.textContent = busy ? 'Signing in…' : /again/i.test(provider.Status) ? 'Sign in again' : 'Sign in';
+  const again = /again/i.test(provider.Status) || (provider.Windows.length > 0 && /sign in/i.test(provider.Status));
+  button.textContent = busy ? 'Signing in…' : again ? 'Sign in again' : 'Sign in';
   button.setAttribute('aria-label','Sign in to ' + provider.Name);
-  button.insertAdjacentHTML('beforeend',icon('external'));
+  if (button.id === 'details-sign-in') button.insertAdjacentHTML('beforeend',icon('external'));
 }
 
 function renderDetails() {
   const provider = providers.find(item=>item.Name === detailName);
   if (!provider) return;
+  details.classList.toggle('stale',provider.Status !== 'Current');
   const card = [...list.children].find(node=>(node as HTMLElement).dataset.provider===provider.Name) as HTMLElement | undefined;
   details.style.setProperty('--provider',card?.style.getPropertyValue('--provider') || 'var(--accent)');
   const heading = byId('details-heading');
   heading.replaceChildren();
   const logo = providerLogo(provider.Name,resolveTheme(theme));
   if (logo) heading.append(logo);
-  heading.append(element('span','',provider.Name));
+  heading.append(element('span','',provider.Name+' subscription details'));
   const state = provider.Status === 'Current' ? 'Usage is current' : provider.Status;
   byId('details-state').textContent = state + (lastRead ? ' · Last checked '+clock(lastRead) : '');
   const quotas = byId('details-quotas');
   quotas.replaceChildren(...provider.Windows.map(quota=>{
-    const row = element('section','details-quota'+(quota.Kind==='weekly'?' weekly':''));
-    const values = element('div','details-values');
+    const row = element('section','details-quota');
+    const values = element('div','details-values'+(quota.Used>=80?' warn':quota.Used===0?' zero':''));
     const used = element('strong','',usageNumber.format(quota.Used)+'% used');
     const left = element('span','',usageNumber.format(100-quota.Used)+'% remaining');
     values.append(used,left);
-    row.append(element('h3','',quota.Label.replace('Claude and GPT','Claude + GPT')),values,gauge(quota.Used),element('p','details-reset',quota.Reset));
+    row.append(element('h3','',quota.Label),values,gauge(quota.Used),element('p','details-reset',quota.Reset));
     return row;
   }));
   if (!provider.Windows.length) quotas.append(element('p','details-empty','No quota windows available.'));
@@ -294,17 +437,18 @@ async function signInToProvider(name: string) {
 }
 
 function tell(text: string, error = false) {
-  byId('status').textContent = text;
-  byId('status').classList.toggle('error',error);
-  byId('legend').hidden = error;
+  showUpdateAge = false;
+  status.textContent = text;
+  status.classList.toggle('error',error);
 }
 function clock(time: Date) {
-  return time.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit',hour12:false});
+  return localClock.format(time);
 }
 function isReading(value: unknown): value is Provider[] {
-  return Array.isArray(value) && value.length <= 15 && value.every((p,i) =>
+  return Array.isArray(value) && value.length <= 15 && value.every(p =>
     p && typeof p.Name === 'string' && typeof p.Status === 'string' && Array.isArray(p.Windows) &&
     p.Windows.every((q: Quota) => q && typeof q.Label === 'string' && typeof q.Reset === 'string' &&
+      (q.ResetsAt === undefined || typeof q.ResetsAt === 'string') &&
       typeof q.Used === 'number' && Number.isFinite(q.Used) && q.Used >= 0 && q.Used <= 100));
 }
 async function refreshUsage(fresh = false) {
@@ -322,8 +466,9 @@ async function refreshUsage(fresh = false) {
     if (!isReading(reading)) throw new Error('Invalid quota data');
     providers = reading;
     lastRead = new Date();
+    showUpdateAge = true;
     renderProviders();
-    tell('Last checked '+clock(lastRead));
+    if (!native && fresh) tell('Last checked '+clock(lastRead));
   } catch {
     tell(lastRead ? 'Refresh failed. Showing reading from '+clock(lastRead) : 'Refresh failed. Check quota setup.',true);
   } finally {
@@ -345,8 +490,11 @@ function fillStyles(current: Theme, preview: (choice?: Theme) => void, select: (
     tile.type = 'button';
     tile.setAttribute('aria-pressed',String(current===choice));
     tile.setAttribute('aria-label',choice.name);
-    tile.append(miniature(choice),element('span','theme-name',choice.name));
-    if (current===choice) tile.append(element('small','','Active'));
+    const caption = element('span','theme-caption');
+    const check = element('span','theme-check','✓');
+    check.setAttribute('aria-hidden','true');
+    caption.append(element('span','theme-name',choice.name),check);
+    tile.append(miniature(choice),caption);
     tile.addEventListener('pointerenter',()=>preview(choice));
     tile.addEventListener('focus',()=>preview(choice));
     tile.addEventListener('click',()=>select(choice));
@@ -355,12 +503,17 @@ function fillStyles(current: Theme, preview: (choice?: Theme) => void, select: (
   choices.onpointerleave = ()=>preview();
 }
 
-function showStyles() {
+let styleOpener = styles;
+function showStyles(opener: HTMLButtonElement) {
   if (native) {
     void invoke('open_styles').catch(()=>tell('Could not open Styles.',true));
     return;
   }
-  fillStyles(committedTheme,choice=>applyStyle(choice ?? committedTheme,false),choice=>{
+  styleOpener = opener;
+  fillStyles(committedTheme,choice=>{
+    const next = choice ?? committedTheme;
+    if (gallery.open && theme !== next) applyStyle(next,false);
+  },choice=>{
     applyStyle(choice);
     gallery.close();
   });
@@ -373,39 +526,47 @@ async function showStandaloneStyles() {
   const prefs = native ? await invoke<Preferences>('load_preferences') : {style:params.get('style')};
   const current = themes.find(item=>item.name === prefs.style) ?? theme;
   const target = document.documentElement;
-  setTokens(target,current);
-  byId<HTMLImageElement>('styles-app-icon').src = appIcon;
-  const luminance = (hex: string) => {
-    const [r,g,b] = [0,2,4].map(i=>parseInt(hex.slice(i,i+2),16)/255);
-    return r*.299 + g*.587 + b*.114;
-  };
-  const shell = resolveTheme(current).colors.split(' ');
-  target.dataset.light = String(luminance(shell[0]) > .59);
-  target.style.setProperty('--accent-ink',luminance(shell[6]) > .59 ? '#10151c' : '#fff');
+  setTokens(target,resolveTheme(current));
+  const heading = element('h1','','Styles');
+  heading.id = 'style-heading';
+  byId('style-heading').replaceWith(heading);
+  let selected = current;
   const exit = () => { if (native) void native.close(); };
   const send = async (choice: Theme | undefined, commit: boolean) => {
     if (native) await invoke('change_style',{name:choice?.name ?? null,commit});
-    else if (choice && commit) setTokens(target,choice);
+    else {
+      if (choice && commit) {
+        selected = choice;
+        for (const tile of stylePanel.querySelectorAll('.theme-choice')) {
+          tile.setAttribute('aria-pressed',String(tile.getAttribute('aria-label') === selected.name));
+        }
+      }
+      setTokens(target,resolveTheme(choice ?? selected));
+    }
   };
   fillStyles(current,choice=>void send(choice,false).catch(settingsError),choice=>{
     void send(choice,true).then(exit).catch(settingsError);
   });
   byId('dismiss').addEventListener('click',exit);
   byId('cancel-style').addEventListener('click',exit);
-  window.addEventListener('keydown',event=>{ if (event.key === 'Escape') exit(); });
+  window.addEventListener('keydown',event=>{
+    if (event.key === 'Escape') {
+      if (native) exit();
+      else void send(undefined,false);
+    }
+  });
   stylePanel.hidden = false;
   stylePanel.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus();
 }
 
-styles.addEventListener('click',showStyles);
+styles.addEventListener('click',()=>showStyles(styles));
 if (!standaloneStyles) {
   byId('dismiss').addEventListener('click',()=>gallery.close());
   byId('cancel-style').addEventListener('click',()=>gallery.close());
 }
 gallery.addEventListener('close',()=>{
   if (theme !== committedTheme) applyStyle(committedTheme, false);
-  styles.focus();
-  window.setTimeout(()=>styles.focus(),0);
+  styleOpener.focus();
 });
 refresh.addEventListener('click',()=>void refreshUsage(true));
 close.addEventListener('click',()=>{ if (native) void save().catch(settingsError).finally(()=>native.close()); });
@@ -425,40 +586,51 @@ async function save() {
   await invoke('save_preferences',{prefs:{...preferences,x:point.x,y:point.y}});
 }
 
-let adjusted = 0;
+let adjusted = '';
 async function fit() {
   if (!native) return;
   const monitor = await currentMonitor();
   const maxHeight = monitor ? Math.floor(monitor.workArea.size.height/monitor.scaleFactor) : 900;
+  const width = monitor ? Math.min(440,Math.floor(monitor.workArea.size.width/monitor.scaleFactor)) : 440;
   // Density follows the screen, not the window: the window is itself sized from the note.
   note.classList.toggle('compact',maxHeight < 590);
+  note.style.setProperty('--note-max-height',maxHeight+'px');
   const height = Math.min(maxHeight,Math.max(details.open ? 530 : 0,Math.ceil(note.getBoundingClientRect().height)));
-  if (height === adjusted) return;
-  adjusted = height;
-  await native.setSize(new LogicalSize(480,height));
+  const size = width+'x'+height;
+  if (size === adjusted) return;
+  adjusted = size;
+  try {
+    await native.setSize(new LogicalSize(width,height));
+  } catch (error) {
+    if (adjusted === size) adjusted = '';
+    throw error;
+  }
   if (monitor) {
     const {x,y} = await native.outerPosition();
     const area = monitor.workArea;
     const clamp = (n: number,min: number,max: number) => Math.max(min,Math.min(n,max));
-    const safeX = clamp(x,area.position.x,area.position.x+area.size.width-Math.ceil(480*monitor.scaleFactor));
+    const safeX = clamp(x,area.position.x,area.position.x+area.size.width-Math.ceil(width*monitor.scaleFactor));
     const safeY = clamp(y,area.position.y,area.position.y+area.size.height-Math.ceil(height*monitor.scaleFactor));
     if (safeX !== x || safeY !== y) await native.setPosition(new PhysicalPosition(safeX,safeY));
   }
 }
 
 async function start() {
+  window.setInterval(renderTimes,30_000);
   if (!native) {
+    lastRead = new Date();
+    showUpdateAge = true;
     applyStyle(theme);
-    tell('Last checked 08:42');
     return;
   }
   try {
     preferences = await invoke<Preferences>('load_preferences');
     applyStyle(themes.find(item=>item.name === preferences.style) ?? theme);
-    await listen<{name?: string; commit: boolean}>('quota-style',({payload})=>{
+    await listen<{name?: string; commit: boolean; restoreFocus?: boolean}>('quota-style',({payload})=>{
       const choice = themes.find(item=>item.name === payload.name) ?? committedTheme;
       if (theme !== choice || payload.commit) applyStyle(choice,payload.commit);
       if (payload.commit) void save().catch(settingsError);
+      if (payload.restoreFocus) styles.focus({preventScroll:true});
     });
     await native.setAlwaysOnTop(Boolean(preferences.topmost));
     pin.setAttribute('aria-pressed',String(Boolean(preferences.topmost)));
@@ -479,7 +651,7 @@ async function start() {
     await native.show();
   }
   void refreshUsage();
-  window.setInterval(()=>void refreshUsage(),5*60_000);
+  window.setInterval(()=>void refreshUsage(),5*minute);
 }
 window.matchMedia?.('(prefers-color-scheme: light)').addEventListener('change',()=>{
   if (theme.adaptive) applyStyle(theme, false);
@@ -487,7 +659,7 @@ window.matchMedia?.('(prefers-color-scheme: light)').addEventListener('change',(
 if (standaloneStyles) void showStandaloneStyles().catch(settingsError);
 else void start();
 
-byId('settings').addEventListener('click',()=> {
+settings.addEventListener('click',()=> {
   if (native) void invoke('open_settings').catch(()=>tell('Could not open Settings.',true));
-  else showStyles();
+  else showStyles(settings);
 });

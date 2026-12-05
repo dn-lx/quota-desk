@@ -143,9 +143,9 @@ async fn open_styles(app: AppHandle) -> Result<(), String> {
         window.unminimize().map_err(|error| error.to_string())?;
         return window.set_focus().map_err(|error| error.to_string());
     }
-    let (width, height) = app.primary_monitor().ok().flatten().map_or((640.0, 674.0), |monitor| {
+    let (width, height) = app.primary_monitor().ok().flatten().map_or((600.0, 690.0), |monitor| {
         let area = monitor.work_area().size.to_logical::<f64>(monitor.scale_factor());
-        ((area.width - 24.0).clamp(360.0, 640.0), (area.height - 54.0).clamp(340.0, 674.0))
+        ((area.width - 24.0).clamp(360.0, 600.0), (area.height - 54.0).clamp(340.0, 690.0))
     });
     let window = WebviewWindowBuilder::new(&app, "styles", WebviewUrl::App("index.html?view=styles".into()))
         .title("Quota Desk Styles")
@@ -157,7 +157,10 @@ async fn open_styles(app: AppHandle) -> Result<(), String> {
         .map_err(|error| error.to_string())?;
     window.on_window_event(move |event| {
         if matches!(event, WindowEvent::Destroyed) {
-            let _ = app.emit_to("main", "quota-style", json!({ "name": null, "commit": false }));
+            if let Some(main) = app.get_webview_window("main") {
+                let _ = main.set_focus();
+                let _ = app.emit_to("main", "quota-style", json!({ "name": null, "commit": false, "restoreFocus": true }));
+            }
         }
     });
     Ok(())

@@ -11,35 +11,57 @@ const styles = ['Modern','Neon Noir','Brick','Cartoon','Terminal','Paper','High 
 const browser = await chromium.launch({executablePath:edge+'/Microsoft/Edge/Application/msedge.exe',headless:true});
 await mkdir(output,{recursive:true});
 try {
-  const page = await browser.newPage({viewport:{width:480,height:660},reducedMotion:'reduce'});
+  const page = await browser.newPage({viewport:{width:440,height:660},reducedMotion:'reduce',colorScheme:'dark'});
   const faults = [];
   page.on('pageerror',err=>faults.push(err.message));
   page.on('requestfailed',req=>faults.push(req.url()+' '+req.failure()?.errorText));
   await page.goto(target);
   const control = page.getByRole('button',{name:'Style', exact:true});
+  const hero = page.locator('#tightest');
+  const countdown = /^(?:\d+m|\d+h \d+m|\d+d \d+h|due)$/;
+  assert.equal(await page.locator('#note').evaluate(e=>e.getBoundingClientRect().width),440);
+  assert.equal(await page.locator('.masthead').evaluate(e=>e.getBoundingClientRect().height),44);
+  assert.equal(await page.locator('.tools button svg').count(),5);
+  assert.equal(await control.getAttribute('title'),'Style');
+  assert.equal(await hero.getByRole('heading').textContent(),'Tightest limit');
+  assert.equal(await hero.locator('.hero-title').textContent(),'Antigravity · Gemini / weekly');
+  assert.match(await hero.locator('.hero-ring').textContent(),/^70%/);
+  assert.match(await hero.locator('.hero-summary').textContent(),/^30% left · resets in \d+d \d+h, [A-Z][a-z]{2} \d{2}:\d{2}$/);
+  const antigravity = page.locator('.provider[data-provider="Antigravity"]');
+  assert.equal(await antigravity.locator('.quota-divider').count(),1);
+  assert.equal(await antigravity.getByText('not started',{exact:true}).getAttribute('title'),'Reset time unavailable');
+  const copilot = page.locator('.provider[data-provider="GitHub Copilot"]');
+  assert.match(await copilot.locator('.shared-reset').textContent(),/^monthly · \d+d$/);
+  assert.match(await copilot.locator('.shared-reset').getAttribute('title'),/^Resets /);
+  assert.deepEqual(await copilot.locator('.reset').allTextContents(),['','','']);
+  const codex = page.locator('.provider[data-provider="Codex / ChatGPT"]');
+  const codexResets = await codex.locator('.reset').evaluateAll(nodes=>nodes.map(node=>node.title));
+  assert.ok(codexResets.every(reset=>reset.startsWith('Resets ')));
+  assert.ok((await codex.locator('.reset').allTextContents()).every(reset=>countdown.test(reset)));
+  assert.match(await page.locator('#status').textContent(),/^Updated just now$/);
+  assert.equal(await page.locator('#note footer').getByText('Refreshes every 5 min').count(),1);
+
   await control.press('Enter');
   const dialog = page.getByRole('dialog',{name:'Choose a style'});
   await dialog.waitFor();
+  assert.equal(await dialog.getByText('Hover to preview on the widget. Click to apply.').count(),1);
+  assert.equal(await dialog.getByRole('button',{pressed:true,name:'Modern'}).locator('.theme-check').isVisible(),true);
   await dialog.screenshot({path:output+'/Style gallery.png'});
   await dialog.getByRole('button',{name:/^Cyberpunk/}).hover();
   assert.equal(await page.locator('#style-name').textContent(),'Cyberpunk');
   await page.keyboard.press('Escape');
-  assert.equal(await dialog.isVisible(),false);
+  await dialog.waitFor({state:'hidden'});
+  await page.waitForFunction(()=>document.querySelector('#style-name')?.textContent==='Modern' &&
+    document.activeElement?.id==='styles');
   assert.equal(await page.locator('#style-name').textContent(),'Modern');
   assert.equal(await control.evaluate(e=>document.activeElement===e),true);
 
-  for (const style of styles) {
-    await control.click();
-    await dialog.getByRole('button',{name:new RegExp('^'+style+'(?: On)?$')}).click();
-    assert.equal(await page.locator('.provider').count(),4);
-    assert.equal(await page.locator('.quota').count(),11);
-    assert.equal(await page.getByText(/^Peak \d/).count(),0);
-    await page.waitForFunction(()=>document.activeElement?.id==='styles',null,{timeout:1000});
+  const checkFit = async style => {
     const result = await page.evaluate(()=>{
       const body = document.querySelector('#note');
       const box = body.getBoundingClientRect();
       const last = document.querySelector('footer').getBoundingClientRect();
-      const text = [...document.querySelectorAll('h1,h2,.quota-name,.reset,.usage strong')];
+      const text = [...document.querySelectorAll('#note h1,#note h2,.quota-name,.reset,.usage strong,.hero-title,.provider-name')];
       const clipped = text.some(e=>e.scrollWidth>e.clientWidth+1);
       const root = getComputedStyle(document.documentElement);
       const css = key=>root.getPropertyValue('--'+key).trim().slice(1);
@@ -50,27 +72,46 @@ try {
       const providerTones=[...document.querySelectorAll('.provider')].map(e=>getComputedStyle(e).getPropertyValue('--provider').trim().slice(1));
       const min=Math.min(...['ink','muted','warn'].map(key=>ratio(css(key),css('card'))),...providerTones.map(tone=>ratio(tone,css('card'))),
         ...['header-ink','header-muted','accent'].map(key=>ratio(css(key),css('surface'))));
-      return {fit:box.right<=innerWidth && last.bottom<=innerHeight+1,clipped,min};
+      const list = document.querySelector('#providers');
+      return {fit:box.width===440 && box.right<=innerWidth && last.bottom<=innerHeight+1 &&
+        list.scrollHeight<=list.clientHeight+1,clipped,min};
     });
     assert.ok(result.fit && !result.clipped && result.min>=4.5, style+' '+JSON.stringify(result));
+  };
+  for (const style of styles) {
+    await control.click();
+    await dialog.getByRole('button',{name:style,exact:true}).click();
+    assert.equal(await page.locator('.provider').count(),4);
+    assert.equal(await page.locator('.quota').count(),11);
+    assert.equal(await page.locator('#style-name').textContent(),style);
+    await page.waitForFunction(()=>document.activeElement?.id==='styles',null,{timeout:1000});
+    await checkFit(style);
     await page.locator('#note').screenshot({path:output+'/'+style+'.png'});
   }
+  await page.emulateMedia({colorScheme:'light'});
+  await page.locator('html[data-light=true]').waitFor({state:'attached'});
+  await checkFit('Windows light');
   await page.setViewportSize({width:375,height:530});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   assert.ok(await page.locator('#note footer').evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight));
+  assert.ok(await page.locator('#providers').evaluate(e=>e.scrollWidth<=e.clientWidth));
   await page.locator('#note').screenshot({path:output+'/Narrow.png'});
   await page.setViewportSize({width:375,height:480});
   await control.press('Enter');
   assert.ok(await dialog.evaluate(e=>e.scrollHeight<=e.clientHeight+1));
+  assert.ok(await dialog.locator('#choices').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length===4));
   assert.equal(await dialog.getByRole('button').count(),styles.length+1);
   await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'Refresh usage'}).click();
   assert.match(await page.getByRole('status').textContent(),/Last checked/);
   assert.deepEqual(faults,[]);
   await page.addInitScript(() => { window.open = url => { window.openedSignIn = url; return null; }; });
-  await page.setViewportSize({width:480,height:660});
+  await page.setViewportSize({width:440,height:660});
   await page.goto(new URL('?fixture=auth',target).href);
   const signIn = page.getByRole('button',{name:'Sign in to Claude',exact:true});
+  assert.equal(await page.locator('.provider[data-provider="Claude"]').getByText('Out of date').count(),1);
+  assert.match(await page.locator('.provider[data-provider="Claude"] .quota.warn strong').textContent(),/^92%/);
+  assert.equal(await hero.locator('.hero-title').textContent(),'Antigravity · Gemini / weekly');
   assert.match(await signIn.textContent(),/Sign in again/);
   await signIn.press('Enter');
   assert.equal(await page.evaluate(()=>window.openedSignIn),'https://code.claude.com/docs/en/authentication#log-in-to-claude-code');
@@ -80,15 +121,25 @@ try {
 
   const codexDetails = page.getByRole('button',{name:'Codex / ChatGPT subscription details'});
   await codexDetails.press('Enter');
-  const details = page.getByRole('dialog',{name:'Codex / ChatGPT'});
-  assert.equal(await details.getByText('76% remaining',{exact:true}).count(),1);
-  assert.equal(await details.getByText('Resets Wed 2 Dec, 04:16',{exact:true}).count(),2);
+  const details = page.getByRole('dialog',{name:'Codex / ChatGPT subscription details',exact:true});
+  assert.equal(await details.getByText('100% remaining',{exact:true}).count(),1);
+  assert.equal(await details.getByText('87% remaining',{exact:true}).count(),1);
+  assert.deepEqual(await details.locator('.details-reset').allTextContents(),
+    await codex.locator('.reset').evaluateAll(nodes=>nodes.map(node=>node.title)));
   await details.screenshot({path:output+'/Subscription details.png'});
   await page.keyboard.press('Escape');
   assert.equal(await details.isVisible(),false);
   await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Codex / ChatGPT subscription details');
 
-  await page.setViewportSize({width:480,height:1000});
+  await page.goto(new URL('?fixture=stale',target).href);
+  assert.equal(await hero.getByRole('heading').textContent(),'Tightest limit · last known');
+  assert.equal(await hero.locator('.hero-title').textContent(),'Claude · Weekly');
+  assert.equal(await hero.locator('.hero-summary').textContent(),'8% left');
+  assert.equal(await page.locator('.provider[data-provider="Claude"] .quota.warn .reset').textContent(),'-');
+  await page.goto(new URL('?fixture=empty',target).href);
+  assert.equal(await hero.isVisible(),false);
+
+  await page.setViewportSize({width:440,height:1000});
   await page.goto(new URL('?fixture=catalog',target).href);
   const loadedLogos = async () => {
     const logos = page.locator('.provider img');
@@ -107,7 +158,7 @@ try {
   assert.deepEqual(Object.values(catalog).sort(),Object.keys(signIns).sort());
   for (const [name,id] of Object.entries(catalog)) {
     await page.getByRole('button',{name:name+' subscription details',exact:true}).click();
-    const subscription = page.getByRole('dialog',{name,exact:true});
+    const subscription = page.getByRole('dialog',{name:name+' subscription details',exact:true});
     await subscription.getByRole('button',{name:'Sign in to '+name,exact:true}).press('Enter');
     assert.equal(await page.evaluate(()=>window.openedSignIn),signIns[id].url);
     await page.keyboard.press('Escape');
@@ -119,13 +170,34 @@ try {
   await page.setViewportSize({width:640,height:674});
   await page.goto(new URL('?view=styles&style=Paper',target).href);
   const chooser = page.locator('#styles-window');
+  assert.equal(await chooser.getByRole('heading',{name:'Styles',exact:true}).count(),1);
   assert.equal(await chooser.getByRole('button',{pressed:true}).getAttribute('aria-label'),'Paper');
   assert.equal(await chooser.locator('.theme-choice').count(),17);
-  assert.ok(await chooser.locator('#choices').evaluate(e=>e.scrollHeight<=e.clientHeight+1 && parseFloat(getComputedStyle(e).rowGap)>=10));
+  assert.ok(await chooser.locator('#choices').evaluate(e=> {
+    const style = getComputedStyle(e);
+    return e.scrollHeight<=e.clientHeight+1 && parseFloat(style.rowGap)>=10 && style.gridTemplateColumns.split(' ').length===4;
+  }));
+  assert.equal(await chooser.locator('.mini-ring').count(),17);
+  assert.equal(await chooser.locator('.mini-bar').count(),34);
   await chooser.screenshot({path:output+'/Styles Paper.png'});
   await page.goto(new URL('?view=styles&style=Neon+Noir',target).href);
   await chooser.screenshot({path:output+'/Styles Neon Noir.png'});
   assert.deepEqual(faults,[]);
-  console.log('Seventeen themes passed contrast and widget fit checks. Live preview, Escape revert, focus, narrow layout and refresh passed.');
-  console.log('Details and sign-in passed for all 15 providers. Light and dark logos and standalone Style chooser rendered.');
+
+  const live = await browser.newPage({viewport:{width:440,height:660}});
+  await live.clock.install({time:new Date('2026-12-05T12:00:30Z')});
+  await live.clock.pauseAt(new Date('2026-12-05T12:00:32Z'));
+  await live.goto(target);
+  const firstReset = live.locator('.provider').first().locator('.reset').first();
+  const trigger = live.getByRole('button',{name:'Codex / ChatGPT subscription details',exact:true});
+  await trigger.focus();
+  assert.equal(await firstReset.textContent(),'4h 59m');
+  await live.clock.runFor(30_000);
+  assert.equal(await firstReset.textContent(),'4h 58m');
+  assert.equal(await trigger.evaluate(e=>document.activeElement===e),true);
+  await live.clock.runFor(60_000);
+  assert.equal(await live.locator('#status').textContent(),'Updated 1 min ago');
+  await live.close();
+  console.log('Seventeen themes passed contrast and widget fit checks. Gallery preview, Escape, focus, narrow layout and refresh passed.');
+  console.log('Tightest limit, reset countdowns, details and sign-in passed. The standalone Styles gallery fits all 17 themes.');
 } finally { await browser.close(); }

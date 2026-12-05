@@ -12,8 +12,8 @@
       {
         "label": "main",
         "title": "Quota Desk",
-        "width": 480,
-        "height": 640,
+        "width": 440,
+        "height": 530,
         "decorations": false,
         "resizable": false,
         "skipTaskbar": true,

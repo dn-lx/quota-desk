@@ -4,16 +4,17 @@
 <body>
   <main id="note" aria-labelledby="heading">
     <header class="masthead">
-      <div id="drag" data-tauri-drag-region="deep"><span id="emblem" class="mark" aria-hidden="true"></span><div><h1 id="heading">Quota Desk</h1><p id="style-name">Modern</p></div><span id="scene" aria-hidden="true"></span></div>
+      <div id="drag" data-tauri-drag-region="deep"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 19v-6M12 19V5M19 19v-9"/></svg></span><h1 id="heading">Quota Desk</h1><span id="style-name" hidden>Modern</span></div>
       <div class="tools" role="group" aria-label="Window controls">
-        <button id="styles" type="button" aria-haspopup="dialog" aria-label="Style"><span>Style</span></button>
+        <button id="styles" type="button" aria-haspopup="dialog" aria-label="Style"></button>
         <button id="settings" type="button" aria-label="Settings"></button><button id="refresh" type="button" aria-label="Refresh usage"></button>
         <button id="pin" type="button" aria-label="Keep on top" aria-pressed="false"></button>
         <button id="close" type="button" aria-label="Close widget"></button>
       </div>
     </header>
-    <div id="providers" aria-label="Subscription quotas"></div>
-    <footer><span id="status" role="status">Waiting for first reading</span><span id="legend" aria-label="Solid: 5-hour. Dashed: weekly"><i></i>5-hour <i class="dashed"></i>Weekly</span></footer>
+    <section id="tightest" aria-labelledby="tightest-heading" hidden></section>
+    <div id="providers" role="region" aria-label="Subscription quotas"></div>
+    <footer><span class="update"><i class="dot" aria-hidden="true"></i><span id="status" role="status">Waiting for first reading</span></span><span>Refreshes every 5 min</span></footer>
   </main>
   <dialog id="details" aria-labelledby="details-heading">
     <header class="gallery-header"><h2 id="details-heading"></h2><button id="dismiss-details" type="button" aria-label="Close subscription details" autofocus></button></header>
@@ -29,8 +30,7 @@
   <main id="styles-window" aria-labelledby="style-heading" hidden></main>
   <template id="style-panel">
     <header class="gallery-header">
-      <div class="gallery-brand"><img id="styles-app-icon" width="24" height="24" alt=""></div>
-      <div class="gallery-title"><p class="gallery-brand-name">Quota Desk</p><h2 id="style-heading">Choose a style</h2><p class="gallery-hint">Hover or focus to preview. Select a style to apply it.</p></div>
+      <div><h2 id="style-heading">Choose a style</h2><p class="gallery-hint">Hover to preview on the widget. Click to apply.</p></div>
       <button id="dismiss" type="button" aria-label="Close style gallery"></button>
     </header>
     <div id="choices"></div>
