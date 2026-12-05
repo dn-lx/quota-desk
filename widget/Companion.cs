@@ -305,10 +305,7 @@ namespace QuotaDesk
             if (trayWindow.IsVisible) trayWindow.Hide();
             uint pid;
             GetWindowThreadProcessId(FindWindow(null, "Quota Desk"), out pid);
-            var prefs = Load<Prefs>("position.json");
-            string edition = prefs == null ? "tauri" : prefs.@interface;
-            if (edition != "winui" && edition != "wpf") edition = "tauri";
-            using (StartScript("Settings.ps1", "-WidgetProcessId " + pid + " -Interface " + edition)) { }
+            using (StartScript("Settings.ps1", "-WidgetProcessId " + pid)) { }
         }
 
         private static void CloseMain()

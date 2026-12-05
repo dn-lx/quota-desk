@@ -27,5 +27,4 @@ $agy.windows = @(
 $ordered = @(ConvertTo-WidgetQuota $fixture)[2].Windows
 Assert-Widget (($ordered.Used -join ',') -eq '10,70,60,80') 'Antigravity must keep each reading together and list 5-hour before weekly in each group'
 Assert-Widget ($cards[3].Status -eq 'Usage unavailable' -and !$cards[3].Windows.Count) 'Missing provider must have no bars'
-& "$PSScriptRoot/Start-Wpf.ps1" -SmokeTest
-'Widget fixture and Windows launch checks passed.'
+'Widget fixture checks passed.'

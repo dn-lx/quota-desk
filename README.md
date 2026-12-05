@@ -1,6 +1,6 @@
 # Quota Desk
 
-Quota Desk is a Windows desktop widget for checking AI subscription usage and reset times. Choose between Tauri, WinUI 3, and WPF in the widget's Settings.
+Quota Desk is a Windows desktop widget for checking AI subscription usage and reset times, built with Tauri.
 
 ## Download for Windows
 
@@ -10,7 +10,7 @@ Open **Settings → Desktop** to enable the floating mini widget, the icon near 
 
 ## Run from source
 
-Open [Launch.cmd](widget/Launch.cmd), then select the gear to choose an interface and manage providers. Use **Style** on the widget to choose from the 16 themes available in each interface.
+Open [Launch.cmd](widget/Launch.cmd), then select the gear to manage providers. Use **Style** on the widget to choose from the 16 themes.
 
 To add **Quota Desk** to the desktop and Start menu, run this from the checkout:
 
@@ -24,13 +24,13 @@ The default subscriptions are Codex / ChatGPT, Claude, Antigravity and GitHub Co
 
 ## Setup for developers
 
-Windows PowerShell 5.1 and .NET Framework provide WPF from a fresh checkout. Install quota-axi and, for direct Antigravity readings, agy. Existing Orchestra tool directories and PATH are supported. Credentials remain with those tools.
+Windows PowerShell 5.1 and .NET Framework provide WPF for Settings and the mini widget and tray panel from a fresh checkout. Install quota-axi and, for direct Antigravity readings, agy. Existing Orchestra tool directories and PATH are supported. Credentials remain with those tools.
 
-For WinUI, install a .NET 10 SDK and run [Publish-WinUI.ps1](widget/Publish-WinUI.ps1). For Tauri, install Node.js, Rust, Microsoft C++ Build Tools, and WebView2. Run `npm ci` in `widget/tauri`, then run [Publish-Tauri.ps1](widget/Publish-Tauri.ps1) from the repository root. Native builds are stored locally under `.orchestra`.
+For the widget, install Node.js, Rust, Microsoft C++ Build Tools, and WebView2. Run `npm ci` in `widget/tauri`, then run [Publish-Tauri.ps1](widget/Publish-Tauri.ps1) from the repository root. Native builds are stored locally under `.orchestra`.
 
 ## Verification
 
-Run [test.ps1](widget/test.ps1) with Windows PowerShell `-STA` for quota fixtures and WPF themes. Run [Test-WinUI.ps1](widget/Test-WinUI.ps1) after publishing WinUI. The Tauri browser checks cover sixteen themes, contrast, keyboard focus, and layout. See the [Tauri build and preview guide](widget/tauri/README.md).
+Run [test.ps1](widget/test.ps1) with Windows PowerShell `-STA` for quota fixtures. The Tauri browser checks cover sixteen themes, contrast, keyboard focus, and layout. See the [Tauri build and preview guide](widget/tauri/README.md).
 
 Quota Desk reads existing preferences from `%LOCALAPPDATA%/OrchestraWidget/position.json`. It refreshes every five minutes. Use the widget's controls to refresh immediately or keep it on top.
 

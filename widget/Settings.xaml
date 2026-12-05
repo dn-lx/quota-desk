@@ -111,52 +111,6 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style x:Key="Edition" TargetType="RadioButton">
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="RadioButton">
-                        <Grid>
-                            <Border x:Name="Card" Background="Transparent" BorderBrush="Transparent" Margin="4,1"
-                                    BorderThickness="1" CornerRadius="{DynamicResource RowRadius}" Padding="10,10">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="29"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Grid VerticalAlignment="Center" HorizontalAlignment="Left">
-                                        <Ellipse Width="16" Height="16" Stroke="{DynamicResource Muted}" StrokeThickness="1.5"/>
-                                        <Ellipse x:Name="SelectedDot" Width="8" Height="8" Fill="{DynamicResource Accent}" Visibility="Collapsed"/>
-                                    </Grid>
-                                    <ContentPresenter Grid.Column="1" VerticalAlignment="Center"/>
-                                </Grid>
-                            </Border>
-                            <Border x:Name="Split" Height="1" VerticalAlignment="Bottom" Margin="14,0" Background="{DynamicResource Hairline}"/>
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="Uid" Value="last">
-                                <Setter TargetName="Split" Property="Visibility" Value="Collapsed"/>
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Card" Property="Background" Value="{DynamicResource Hover}"/>
-                            </Trigger>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="SelectedDot" Property="Visibility" Value="Visible"/>
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                                <Setter TargetName="Card" Property="BorderThickness" Value="2"/>
-                                <Setter TargetName="Card" Property="Padding" Value="9,9"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
         <Style x:Key="Provider" TargetType="CheckBox">
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
@@ -234,18 +188,6 @@
                     </Grid>
                 </ControlTemplate>
             </TabControl.Template>
-            <TabItem Header="_Appearance">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                    <StackPanel Margin="0,4,20,0">
-                        <TextBlock Text="Widget interface" Style="{StaticResource Heading}"/>
-                        <TextBlock Text="Choose how Quota Desk looks and runs on your desktop." Style="{StaticResource SmallHint}" Margin="0,2,0,10"/>
-                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
-                            <StackPanel x:Name="Editions"/>
-                        </Border>
-                        <TextBlock Text="Use Style on the widget to change its theme." Style="{StaticResource SmallHint}" Margin="2,0,0,12"/>
-                    </StackPanel>
-                </ScrollViewer>
-            </TabItem>
             <TabItem Header="_Providers">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                     <StackPanel Margin="0,4,20,0">
@@ -264,6 +206,7 @@
                         <Border Style="{StaticResource Card}" Margin="0,0,0,12">
                             <StackPanel x:Name="OtherProviders"/>
                         </Border>
+                        <TextBlock Text="Use Style on the widget to change its theme." Style="{StaticResource SmallHint}" Margin="2,0,0,12"/>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

@@ -1,6 +1,5 @@
 param(
     [int]$WidgetProcessId,
-    [ValidateSet('tauri','winui','wpf')][string]$Interface = 'tauri',
     [switch]$SmokeTest,
     [switch]$FirstRun,
     [string]$PreviewDirectory,
@@ -8,8 +7,6 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$activeInterface = $Interface
-. "$PSScriptRoot/Launch.ps1" -DefineOnly
 . "$PSScriptRoot/QuotaTools.ps1"
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
 
@@ -47,10 +44,10 @@ function Write-Preferences($prefs, $target = $statePath) {
     }
 }
 
-function Save-Selection($selectedInterface, [string[]]$selectedProviders) {
+function Save-Selection([string[]]$selectedProviders) {
     $prefs = Read-Preferences
     if ($null -eq $prefs) { $prefs = [pscustomobject]@{} }
-    $prefs | Add-Member -NotePropertyName interface -NotePropertyValue $selectedInterface -Force
+    $prefs | Add-Member -NotePropertyName interface -NotePropertyValue 'tauri' -Force
     $prefs | Add-Member -NotePropertyName providers -NotePropertyValue $selectedProviders -Force
     Write-Preferences $prefs
 }
@@ -178,7 +175,6 @@ $save = $window.FindName('Save')
 $cancel = $window.FindName('Cancel')
 $status = $window.FindName('Status')
 $count = $window.FindName('ProviderCount')
-$editions = $window.FindName('Editions')
 $mini = $window.FindName('ShowMini')
 $tray = $window.FindName('ShowTray')
 $initialViews = $null
@@ -191,47 +187,7 @@ $window.FindName('ProviderGuide').Add_Click({
     Start-Process 'https://github.com/kunchenguid/quota-axi#readme'
 })
 if ($FirstRun) {
-    $window.FindName('SettingsTabs').SelectedIndex = 1
     $save.Content = '_Start Quota Desk'
-}
-
-$choices = @(
-    @{ Id = 'tauri'; Name = 'Tauri'; Detail = 'TypeScript and CSS, rendered with WebView2.'; Build = 'Publish-Tauri.ps1' }
-    @{ Id = 'winui'; Name = 'WinUI 3'; Detail = 'C# and Fluent controls for Windows.'; Build = 'Publish-WinUI.ps1' }
-    @{ Id = 'wpf'; Name = 'WPF'; Detail = 'C# and the classic Windows desktop layout.' }
-)
-$radios = @{}
-foreach ($choice in $choices) {
-    $radio = [Windows.Controls.RadioButton]::new()
-    $radio.Style = $window.FindResource('Edition')
-    $radio.GroupName = 'QuotaDeskInterface'
-    $radio.Tag = $choice.Id
-    $radio.IsEnabled = [bool](Get-QuotaDeskInterfacePath $choice.Id)
-    $radio.IsChecked = $choice.Id -eq $activeInterface
-    [Windows.Automation.AutomationProperties]::SetName($radio, $choice.Name)
-
-    $content = [Windows.Controls.StackPanel]::new()
-    $heading = [Windows.Controls.DockPanel]::new()
-    $stateLabel = if ($radio.IsChecked) { 'In use' } elseif (!$radio.IsEnabled) { 'Build required' } else { $null }
-    if ($stateLabel) {
-        $badge = New-Text $stateLabel 12 'SemiBold'
-        $badge.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, $(if ($radio.IsChecked) { 'Accent' } else { 'Muted' }))
-        [Windows.Controls.DockPanel]::SetDock($badge, 'Right')
-        $null = $heading.Children.Add($badge)
-    }
-    $null = $heading.Children.Add((New-Text $choice.Name 15 'SemiBold'))
-    $null = $content.Children.Add($heading)
-    $description = if (!$radio.IsEnabled -and $choice.Build) { "Run $($choice.Build) to make this interface available." } else { $choice.Detail }
-    $detail = New-Text $description 12 'Normal'
-    $detail.Style = $window.FindResource('SmallHint')
-    $detail.Margin = [Windows.Thickness]::new(0,2,0,0)
-    $null = $content.Children.Add($detail)
-    [Windows.Automation.AutomationProperties]::SetHelpText($radio, $description)
-    if ($radio.IsChecked) { [Windows.Automation.AutomationProperties]::SetItemStatus($radio, 'In use') }
-    $radio.Content = $content
-    if ($choice.Id -eq $choices[-1].Id) { $radio.Uid = 'last' }
-    $radios[$choice.Id] = $radio
-    $null = $editions.Children.Add($radio)
 }
 
 $core = $window.FindName('CoreProviders')
@@ -319,12 +275,6 @@ function Update-Connections {
     }
 }
 
-function Get-SelectedInterface {
-    foreach ($choice in $choices) {
-        if ($radios[$choice.Id].IsChecked) { return $choice.Id }
-    }
-}
-
 function Get-SelectedProviders {
     foreach ($name in $providerNames) {
         if ($checks[$name].IsChecked) { $name }
@@ -337,11 +287,10 @@ function Update-Selection {
     $original = @($providerNames | Where-Object { $_ -in $initialProviders })
     $selectionChanged = ($chosen -join [char]0) -cne ($original -join [char]0)
     $viewsChanged = ($mini.IsChecked -ne [bool]$initialViews.mini) -or ($tray.IsChecked -ne [bool]$initialViews.tray)
-    $save.IsEnabled = [bool](Get-SelectedInterface) -and ($FirstRun -or $selectionChanged -or $viewsChanged -or (Get-SelectedInterface) -ne $activeInterface)
+    $save.IsEnabled = $FirstRun -or $selectionChanged -or $viewsChanged
     $status.Text = if ($chosen.Count -eq 0) { 'Choose a provider to show usage on the widget.' } else { '' }
 }
 
-foreach ($radio in $radios.Values) { $radio.Add_Checked({ Update-Selection }) }
 foreach ($check in $checks.Values) {
     $check.Add_Checked({ Update-Selection })
     $check.Add_Unchecked({ Update-Selection })
@@ -352,7 +301,7 @@ foreach ($toggle in @($mini, $tray)) {
 }
 Update-Selection
 if ($SmokeTest) {
-    if ($radios.Count -ne 3 -or $checks.Count -ne $providerNames.Count -or !$radios.wpf.IsEnabled -or
+    if ($checks.Count -ne $providerNames.Count -or
         !$checks.Claude.IsChecked -or !$checks.OpenRouter.IsChecked -or $save.IsEnabled) {
         throw 'Settings did not reflect the test preferences.'
     }
@@ -361,7 +310,7 @@ if ($SmokeTest) {
     $checks.Claude.IsChecked = $true
     if ($save.IsEnabled -or $count.Text -ne '2 selected') { throw 'Reverting providers did not reset Save.' }
     $tabControl = $window.FindName('SettingsTabs')
-    foreach ($index in 0..2) {
+    foreach ($index in 0..1) {
         $tabControl.SelectedIndex = $index
         if ($tabControl.SelectedIndex -ne $index) { throw "Settings tab $index could not be selected." }
     }
@@ -376,9 +325,9 @@ if ($SmokeTest) {
     $statePath = $temp
     try {
         Write-Preferences ([pscustomobject]@{ x = 89; style = 'Neon Noir'; topmost = $true })
-        Save-Selection wpf @()
+        Save-Selection @()
         $saved = Read-Preferences
-        if ($saved.interface -ne 'wpf' -or $null -eq $saved.providers -or $saved.providers.Count -ne 0 -or
+        if ($saved.interface -ne 'tauri' -or $null -eq $saved.providers -or $saved.providers.Count -ne 0 -or
             $saved.x -ne 89 -or $saved.style -ne 'Neon Noir' -or !$saved.topmost) {
             throw 'Saving settings did not preserve existing widget preferences.'
         }
@@ -390,7 +339,7 @@ if ($SmokeTest) {
         $view = $window.Content
         $width = [int]$window.Width
         $height = [int]$window.Height - 36
-        foreach ($index in 0..2) {
+        foreach ($index in 0..1) {
             $tabs.SelectedIndex = $index
             $view.Measure([Windows.Size]::new($width, $height))
             $view.Arrange([Windows.Rect]::new(0,0,$width,$height))
@@ -399,7 +348,7 @@ if ($SmokeTest) {
             $bitmap.Render($view)
             $png = [Windows.Media.Imaging.PngBitmapEncoder]::new()
             $png.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bitmap))
-            $file = [IO.File]::Create((Join-Path $output @('Appearance.png','Providers.png','Desktop.png')[$index]))
+            $file = [IO.File]::Create((Join-Path $output @('Providers.png','Desktop.png')[$index]))
             try { $png.Save($file) } finally { $file.Dispose() }
         }
     }
@@ -488,8 +437,6 @@ $save.Add_Click({
     $save.IsEnabled = $false
     $window.Cursor = [Windows.Input.Cursors]::Wait
     try {
-        $selected = Get-SelectedInterface
-        if (!(Get-QuotaDeskInterfacePath $selected)) { throw 'The selected interface is unavailable. Build it or choose another interface.' }
         $process = if ($WidgetProcessId -gt 0) { Get-Process -Id $WidgetProcessId -ErrorAction SilentlyContinue }
         if ($process) {
             if (!$process.HasExited -and ![QuotaDeskSettingsWindow]::CloseWidget($WidgetProcessId)) {
@@ -499,9 +446,9 @@ $save.Add_Click({
         }
         # Closing the widget saves its latest position and theme.
         $enabled = @(Get-SelectedProviders) + $unknownProviders
-        Save-Selection $selected $enabled
+        Save-Selection $enabled
         Write-Preferences @{ mini = [bool]$mini.IsChecked; tray = [bool]$tray.IsChecked } $viewPath
-        & "$PSScriptRoot/Launch.ps1" -Interface $selected
+        & "$PSScriptRoot/Launch.ps1"
         $window.Close()
     } catch {
         $status.Text = $_.Exception.Message

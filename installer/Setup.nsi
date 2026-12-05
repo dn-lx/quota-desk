@@ -65,6 +65,9 @@ Section "Quota Desk" MainFiles
     ${EndIf}
   ${EndIf}
   SetOutPath "$INSTDIR"
+  RMDir /r "$INSTDIR\editions\winui"
+  RMDir /r "$INSTDIR\widget\wpf"
+  Delete "$INSTDIR\widget\Start-Wpf.ps1"
   File /r "${STAGE}\*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayName" "${PRODUCT}"
