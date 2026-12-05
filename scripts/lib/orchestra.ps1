@@ -64,12 +64,14 @@ function Get-QuotaReading([string[]]$Providers, [string]$NodeExecutable, [string
       $direct = @($Providers | Where-Object { $_ -notin $redirected })
       if ($direct.Count) { $parsed = & $read $direct }
       if ($redirected.Count -and ($parsed -or -not $direct.Count)) {
+        $extra = $null
         try {
           $env:XDG_DATA_HOME = $dataHome
           $extra = & $read $redirected
-        } finally { Remove-Item Env:XDG_DATA_HOME -ErrorAction SilentlyContinue }
+        } catch { }   # a failed OpenCode read must not discard the other providers
+        finally { Remove-Item Env:XDG_DATA_HOME -ErrorAction SilentlyContinue }
         if (-not $parsed) { $parsed = $extra }
-        elseif ($extra) { $parsed.providers = @($parsed.providers) + @($extra.providers) }
+        elseif ($extra.providers) { $parsed.providers = @($parsed.providers) + @($extra.providers) }
       }
     } catch { $parsed = $null }
   }

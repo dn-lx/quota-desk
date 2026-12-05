@@ -52,6 +52,15 @@ try {
     Assert-Widget (!$env:XDG_DATA_HOME) 'The redirect must not stay set'
     $only = Get-QuotaReading @('opencode-go') 'Invoke-Stub' 'reader'
     Assert-Widget (@($only.providers).Count -eq 1 -and $only.providers[0].seen) 'OpenCode alone must be redirected'
+    foreach ($reply in 'not json', '{"schemaVersion":5}') {
+        $stub = 'if ($args[2] -eq "opencode-go") { Get-Content "$PSScriptRoot\reply.txt" -Raw } else { Get-Content "$PSScriptRoot\codex.json" -Raw }'
+        [IO.File]::WriteAllText("$sandbox\reader.ps1", $stub)
+        [IO.File]::WriteAllText("$sandbox\reply.txt", $reply)
+        [IO.File]::WriteAllText("$sandbox\codex.json", '{"providers":[{"provider":"codex"}]}')
+        $kept = Get-QuotaReading @('codex', 'opencode-go') 'Invoke-Stub' 'reader'
+        Assert-Widget (@($kept.providers).Count -eq 1 -and $kept.providers[0].provider -eq 'codex') 'A failed OpenCode read must keep the other readings'
+        Assert-Widget (!$env:XDG_DATA_HOME) 'The redirect must not stay set after a failure'
+    }
     $null = New-Item -ItemType Directory -Force "$sandbox\local\opencode"
     [IO.File]::WriteAllText("$sandbox\local\opencode\auth.json", '{}')
     Assert-Widget (!(Get-OpenCodeDataHome)) 'A file the reader already finds needs no redirect'

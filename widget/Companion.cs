@@ -626,7 +626,11 @@ namespace QuotaDesk
             Pixels.Point cursor;
             uint under = widget;
             if (pressed && !raisedHadFocus && GetCursorPos(out cursor))
-                GetWindowThreadProcessId(GetAncestor(WindowFromPoint(cursor), 2), out under);
+            {
+                var clicked = GetAncestor(WindowFromPoint(cursor), 2);
+                under = 0; // no window found there counts as outside the widget
+                if (clicked != IntPtr.Zero) GetWindowThreadProcessId(clicked, out under);
+            }
             if (LeftWidget(widget, own, active, under, raisedHadFocus)) SendBack();
         }
 
