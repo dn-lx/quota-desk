@@ -59,7 +59,8 @@ fn fetch(root: PathBuf, fresh: bool) -> Result<Value, String> {
             let bytes = read.join().map_err(|_| "Quota reader stopped")?.map_err(|_| "Could not read quota data")?;
             return serde_json::from_slice(&bytes).map_err(|_| "Invalid quota data".into());
         }
-        if started.elapsed() >= Duration::from_secs(60) {
+        // Four providers read one after another, and Antigravity's fresh check alone takes about 20 seconds.
+        if started.elapsed() >= Duration::from_secs(150) {
             if let Some(system) = std::env::var_os("SystemRoot") {
                 let taskkill = PathBuf::from(system).join("System32/taskkill.exe");
                 let _ = Command::new(taskkill)
