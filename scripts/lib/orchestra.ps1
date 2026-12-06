@@ -45,6 +45,9 @@ function Get-QuotaReading([string[]]$Providers, [string]$NodeExecutable, [string
   # One quota-axi call for the given providers, with direct `agy -p /quota` as a fallback.
   # Returns the parsed JSON, or $null if both fail.
   $ErrorActionPreference = 'Continue'   # see Test-PlanPreflight
+  # agy's background update check opens its own console window, which flashes on screen during a reading.
+  $autoUpdate = $env:AGY_CLI_DISABLE_AUTO_UPDATE
+  $env:AGY_CLI_DISABLE_AUTO_UPDATE = 'true'
   $parsed = $null
   $cmd = Get-Command 'quota-axi' -ErrorAction SilentlyContinue | Select-Object -First 1
   if ($cmd -or ($NodeExecutable -and $ReaderScript)) {
@@ -114,5 +117,6 @@ function Get-QuotaReading([string[]]$Providers, [string]$NodeExecutable, [string
       } catch { }
     }
   }
+  $env:AGY_CLI_DISABLE_AUTO_UPDATE = $autoUpdate
   return $parsed
 }

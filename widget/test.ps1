@@ -61,6 +61,10 @@ try {
         Assert-Widget (@($kept.providers).Count -eq 1 -and $kept.providers[0].provider -eq 'codex') 'A failed OpenCode read must keep the other readings'
         Assert-Widget (!$env:XDG_DATA_HOME) 'The redirect must not stay set after a failure'
     }
+    [IO.File]::WriteAllText("$sandbox\reader.ps1", '@{ providers = @(@{ provider = "agy"; seen = [string]$env:AGY_CLI_DISABLE_AUTO_UPDATE }) } | ConvertTo-Json -Depth 4')
+    $quiet = Get-QuotaReading @('agy') 'Invoke-Stub' 'reader'
+    Assert-Widget ($quiet.providers[0].seen -eq 'true') 'The reading must not let agy start its updater'
+    Assert-Widget ($env:AGY_CLI_DISABLE_AUTO_UPDATE -ne 'true') 'The updater setting must not stay set'
     $null = New-Item -ItemType Directory -Force "$sandbox\local\opencode"
     [IO.File]::WriteAllText("$sandbox\local\opencode\auth.json", '{}')
     Assert-Widget (!(Get-OpenCodeDataHome)) 'A file the reader already finds needs no redirect'
