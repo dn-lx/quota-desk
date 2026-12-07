@@ -73,3 +73,18 @@ try {
     Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
 }
 'OpenCode sign-in folder checks passed.'
+
+. "$PSScriptRoot/update.ps1" -DefineOnly
+Assert-Widget (Test-NewerVersion 'v0.3.0' '0.2.9') 'A higher release is an update'
+Assert-Widget (!(Test-NewerVersion 'v0.2.9' "0.2.9`r`n")) 'The installed release is not an update'
+Assert-Widget (!(Test-NewerVersion 'v0.2.0' '0.2.9')) 'An older release is not an update'
+Assert-Widget (!(Test-NewerVersion 'nightly' '0.2.9')) 'A tag that is not a version is ignored'
+$file = [IO.Path]::GetTempFileName()
+try {
+    [IO.File]::WriteAllText($file, 'setup')
+    $hash = (Get-FileHash -LiteralPath $file).Hash.ToLowerInvariant()
+    Assert-Widget (Test-Checksum $file "$hash  QuotaDesk-x64-Setup.exe`n") 'A matching checksum is accepted'
+    Assert-Widget (!(Test-Checksum $file ('0' * 64))) 'A wrong checksum is refused'
+    Assert-Widget (!(Test-Checksum $file 'not a checksum')) 'A malformed checksum is refused'
+} finally { Remove-Item -LiteralPath $file -Force }
+'Update checks passed.'

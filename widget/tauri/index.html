@@ -18,20 +18,24 @@
     <footer><span class="update"><i class="dot" aria-hidden="true"></i><span id="status" role="status">Waiting for first reading</span></span><span>Refreshes every 5 min</span></footer>
   </main>
   <dialog id="details" aria-labelledby="details-heading">
-    <header class="details-header" data-tauri-drag-region="deep"><h2 id="details-heading"></h2><div class="tools"><button id="minimize-details" type="button" aria-label="Minimize details" hidden></button><button id="dismiss-details" type="button" aria-label="Close subscription details" autofocus></button></div></header>
+    <header class="details-header" data-tauri-drag-region="deep"><h2 id="details-heading"></h2><div class="tools"><button id="pin-details" type="button" aria-label="Keep details on top" aria-pressed="false" hidden></button><button id="minimize-details" type="button" aria-label="Minimize details" hidden></button><button id="dismiss-details" type="button" aria-label="Close subscription details" autofocus></button></div></header>
+    <div id="details-tabs" role="tablist" aria-label="Details" hidden></div>
     <div id="details-scroll">
       <div id="details-content">
-        <div id="details-meta"></div>
-        <section id="details-summary" aria-label="Quota summary" hidden></section>
-        <div id="details-quotas"></div>
-        <section id="details-tokens" aria-labelledby="tokens-heading" hidden>
-          <header><h3 id="tokens-heading">Tokens and cost</h3><div id="token-periods" role="group" aria-label="Period"><button type="button" data-period="today">Today</button><button type="button" data-period="week">7 days</button><button type="button" data-period="month">30 days</button></div></header>
+        <div id="details-quota-panel" class="details-panel">
+          <div id="details-meta"></div>
+          <section id="details-summary" aria-label="Quota summary" hidden></section>
+          <div id="details-quotas"></div>
+          <section id="details-local" aria-label="Local usage" hidden></section>
+          <p id="sign-in-hint" hidden></p>
+          <p id="sign-in-result" role="status" hidden></p>
+        </div>
+        <section id="details-tokens" class="details-panel" aria-label="Tokens and cost" hidden>
+          <div id="token-periods" role="group" aria-label="Period"><button type="button" data-period="today">Today</button><button type="button" data-period="week">7 days</button><button type="button" data-period="month">30 days</button></div>
           <p id="token-status" role="status"></p>
-          <div id="token-models"></div>
+          <div id="token-view"></div>
           <p class="token-note">From this tool's logs on this computer, read by TokScale. Cost is an estimate at API list prices, not what your subscription charges.</p>
         </section>
-        <p id="sign-in-hint" hidden></p>
-        <p id="sign-in-result" role="status" hidden></p>
       </div>
     </div>
     <div id="details-actions">

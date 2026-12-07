@@ -1,3 +1,5 @@
+<img src="docs/images/icon.png" width="96" alt="Quota Desk icon">
+
 # Quota Desk
 
 Quota Desk is a Windows desktop widget that shows how much of your AI subscriptions you have used and when each limit resets. It reads Codex / ChatGPT, Claude, Antigravity and GitHub Copilot out of the box.
@@ -21,6 +23,11 @@ All screenshots show sample data.
 
 Setup includes the quota reader and its Node.js runtime. If WebView2 is missing, setup starts Microsoft's installer for it. To update, run the newer setup over the installed app; your preferences are kept. To remove it, use **Settings → Apps** in Windows.
 
+## Usage details and updates
+
+Click a subscription to open its details in a window of its own, which you can pin on top. Beside the quota limits it has tabs for tokens and estimated cost per model, day, hour, project and month, and for active time. A tab appears only when there is something to show. These come from the session logs on this computer, read by [TokScale](https://github.com/junhoyeo/tokscale), so they still work when a provider is signed out. Cost is an estimate at API list prices, not what your subscription charges. TokScale downloads public price lists; Quota Desk never signs in to TokScale or submits your usage.
+
+An installed copy checks GitHub for a newer release shortly after it starts and every six hours, installs it and restarts. The download is checked against the release's checksum. The builds are not code-signed, so this trusts whoever can publish releases here. To switch it off, open **Settings**, then **Desktop**, and clear **Install updates automatically**.
 ## Mini widget, taskbar and tray
 
 Turn these on in **Settings → Desktop**.

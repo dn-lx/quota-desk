@@ -59,7 +59,7 @@ const icons = {
 function icon(name: keyof typeof icons) {
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + icons[name] + '</svg>';
 }
-for (const [button, name] of [[styles,'style'],[settings,'settings'],[refresh,'refresh'],[pin,'pin'],[minimize,'minimize'],[close,'close'],[byId('dismiss'),'close'],[byId('minimize-details'),'minimize'],[byId('dismiss-details'),'close']] as const) {
+for (const [button, name] of [[styles,'style'],[settings,'settings'],[refresh,'refresh'],[pin,'pin'],[minimize,'minimize'],[close,'close'],[byId('dismiss'),'close'],[byId('pin-details'),'pin'],[byId('minimize-details'),'minimize'],[byId('dismiss-details'),'close']] as const) {
   button.innerHTML = icon(name);
   button.title = button.getAttribute('aria-label') ?? '';
 }
@@ -318,6 +318,8 @@ function renderProviders() {
       state.append(element('span','',provider.Status));
       if (signIn) state.append(signIn);
       card.append(state);
+      const used = localUsage(provider.Name);
+      if (used) card.append(element('p','provider-local',used));
     }
     for (const [index,q] of provider.Windows.entries()) {
       if (provider.Name === 'Antigravity' && q.Label.startsWith('Claude and GPT / ') &&
@@ -570,72 +572,192 @@ type TokenModel = {
   Model: string; Input: number; Output: number; CacheRead: number; CacheWrite: number;
   Reasoning: number; Messages: number; Cost: number;
 };
-type TokenReport = { at: number; models?: TokenModel[]; failed?: boolean };
+type UsageRow = { Name: string; Tokens: number; Cost: number; Messages: number };
+type Activity = {
+  ActiveMs: number; LongestMs: number; Concurrent: number; Sessions: number;
+  ActiveDays: number; AveragePerDay: number; BusiestDayCost: number;
+};
+type TokenData = {
+  Models: TokenModel[]; Daily: UsageRow[]; Hours: UsageRow[]; Projects: UsageRow[]; Months: UsageRow[];
+  Activity: Activity | null;
+};
+type TokenReport = { at: number; data?: TokenData; failed?: boolean };
 const tokenClients = ['codex','claude','agy','copilot','kimi','grok'];
+// A tab appears only when the last 30 days (or, for Months, any month) hold something to show in it.
+const tabs = [
+  ['quota','Quota',()=>true],
+  ['models','Models',(d: TokenData)=>d.Models.length > 0],
+  ['daily','Daily',(d: TokenData)=>d.Daily.length > 0],
+  ['hours','Hours',(d: TokenData)=>d.Hours.length > 0],
+  ['projects','Projects',(d: TokenData)=>d.Projects.some(row=>row.Name !== 'Unknown folder')],
+  ['activity','Activity',(d: TokenData)=>Boolean(d.Activity)],
+  ['months','Months',(d: TokenData)=>d.Months.length > 0],
+] as const;
 const tokenReports = new Map<string,TokenReport>();
-let tokenPeriod = 'week';
+let tokenPeriod = 'month';
+let activeTab: string = 'quota';
 let tokenShown = '';
 const compactNumber = new Intl.NumberFormat('en-GB',{notation:'compact',maximumFractionDigits:1});
 const money = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
+const modelTokens = (model: TokenModel) => model.Input+model.Output+model.CacheRead+model.CacheWrite+model.Reasoning;
+
+// The cached report, with a new reading started when it is missing or old.
+function tokenReport(id: string, period: string) {
+  const key = id+':'+period;
+  let report = tokenReports.get(key);
+  if (!report || (report.at && Date.now()-report.at > 5*minute)) {
+    report = {at:0,data:report?.data};
+    tokenReports.set(key,report);
+    void readTokens(id,period,key);
+  }
+  return report;
+}
+
+function totalsText(data: TokenData) {
+  return compactNumber.format(data.Models.reduce((sum,m)=>sum+modelTokens(m),0))+' tokens · about '+
+    money.format(data.Models.reduce((sum,m)=>sum+m.Cost,0));
+}
+
+// Without a quota reading (signed out, expired), the local logs still show what was used.
+function localUsage(name: string) {
+  const id = providerIds[name];
+  if (!tokenClients.includes(id) || detailsWindow && !native) return;
+  const data = tokenReport(id,'week').data;
+  return data?.Models.length ? 'This computer, last 7 days: '+totalsText(data) : undefined;
+}
 
 function showTokens(name: string) {
   const id = providerIds[name];
   const section = byId('details-tokens');
-  section.hidden = !tokenClients.includes(id) || Boolean(native) !== detailsWindow;
-  if (section.hidden) return;
-  for (const button of section.querySelectorAll('button')) {
-    button.setAttribute('aria-pressed',String(button.dataset.period === tokenPeriod));
+  const strip = byId('details-tabs');
+  const quotaPanel = byId('details-quota-panel');
+  const local = byId('details-local');
+  const available = tokenClients.includes(id) && Boolean(native) === detailsWindow;
+  const provider = providers.find(item=>item.Name === name);
+  const fallback = available && provider && !provider.Windows.length ? localUsage(name) : undefined;
+  local.hidden = !fallback;
+  local.textContent = fallback ?? '';
+  if (!available) {
+    strip.hidden = section.hidden = true;
+    quotaPanel.hidden = false;
+    return;
   }
-  const key = id+':'+tokenPeriod;
-  let report = tokenReports.get(key);
-  if (!report || (report.at && Date.now()-report.at > 5*minute)) {
-    report = {at:0,models:report?.models};
-    tokenReports.set(key,report);
-    void readTokens(id,tokenPeriod,key);
-  }
-  const state = key+':'+report.at+':'+report.failed+':'+Boolean(report.models);
+  const overview = tokenReport(id,'month');
+  const shown = tabs.filter(([,,has])=>has === tabs[0][2] || (overview.data && (has as (d: TokenData)=>boolean)(overview.data)));
+  if (!shown.some(([tab])=>tab === activeTab)) activeTab = 'quota';
+  const report = activeTab === 'quota' || activeTab === 'months' ? overview : tokenReport(id,tokenPeriod);
+  const state = [id,activeTab,tokenPeriod,report.at,report.failed,Boolean(report.data),overview.at,Boolean(overview.data)].join(':');
   if (state === tokenShown) return;
   tokenShown = state;
-  const models = report.models ?? [];
-  const total = (model: TokenModel) => model.Input+model.Output+model.CacheRead+model.CacheWrite+model.Reasoning;
-  const status = byId('token-status');
-  status.textContent = report.failed ? 'Could not read token usage.'
-    : !report.models ? 'Reading session logs…'
-    : !models.length ? 'No usage recorded in this period.'
-    : compactNumber.format(models.reduce((sum,m)=>sum+total(m),0))+' tokens · about '+
-      money.format(models.reduce((sum,m)=>sum+m.Cost,0))+(report.at ? '' : ' · updating…');
-  byId('token-models').replaceChildren(...models.map(model=>{
+  const focused = strip.contains(document.activeElement);
+  strip.hidden = shown.length === 1 && Boolean(overview.at);
+  strip.replaceChildren(...shown.map(([tab,label])=>{
+    const button = element('button','',label);
+    button.type = 'button';
+    button.dataset.tab = tab;
+    button.setAttribute('role','tab');
+    button.setAttribute('aria-selected',String(tab === activeTab));
+    return button;
+  }));
+  if (!overview.data && !overview.at) strip.append(element('span','tabs-loading','Reading logs…'));
+  if (focused) strip.querySelector<HTMLElement>('[aria-selected=true]')?.focus({preventScroll:true});
+  quotaPanel.hidden = activeTab !== 'quota';
+  section.hidden = activeTab === 'quota';
+  if (section.hidden) return;
+  byId('token-periods').hidden = activeTab === 'months';
+  for (const button of byId('token-periods').querySelectorAll('button')) {
+    button.setAttribute('aria-pressed',String(button.dataset.period === tokenPeriod));
+  }
+  const data = report.data;
+  const empty = !data || (activeTab !== 'months' && !data.Models.length);
+  byId('token-status').textContent = report.failed ? 'Could not read token usage.'
+    : !data ? 'Reading session logs…'
+    : empty ? 'No usage recorded in this period.'
+    : activeTab === 'months' ? 'All recorded months'
+    : totalsText(data)+(report.at ? '' : ' · updating…');
+  byId('token-view').replaceChildren(...(empty ? [] : tokenView(activeTab,data)));
+}
+
+function tokenView(tab: string, data: TokenData): HTMLElement[] {
+  if (tab === 'models') return data.Models.map(model=>{
     const row = element('section','token-model');
     const heading = element('header');
     heading.append(element('h4','',model.Model),
       element('strong','',model.Cost > 0 ? money.format(model.Cost) : 'no price'));
-    const figures = element('dl');
-    for (const [label,value] of [['Total',total(model)],['Input',model.Input],['Output',model.Output],
+    row.append(heading,figures([['Total',modelTokens(model)],['Input',model.Input],['Output',model.Output],
       ['Cache read',model.CacheRead],['Cache write',model.CacheWrite],['Reasoning',model.Reasoning],
-      ['Messages',model.Messages]] as const) {
-      const item = element('div');
-      item.append(element('dt','',label),element('dd','',compactNumber.format(value)));
-      figures.append(item);
-    }
-    row.append(heading,figures);
+      ['Messages',model.Messages]].map(([label,value])=>[String(label),compactNumber.format(Number(value))])));
     return row;
-  }));
+  });
+  if (tab === 'activity') {
+    const a = data.Activity;
+    if (!a) return [];
+    const box = element('section','token-model token-activity');
+    box.append(figures([['Active time',duration(a.ActiveMs)],['Longest stretch',duration(a.LongestMs)],
+      ['Sessions',String(a.Sessions)],['At once, most',String(a.Concurrent)],['Active days',String(a.ActiveDays)],
+      ['Average per day',money.format(a.AveragePerDay)],['Busiest day',money.format(a.BusiestDayCost)]]));
+    return [box];
+  }
+  const rows = tab === 'daily' ? data.Daily : tab === 'hours' ? data.Hours : tab === 'projects' ? data.Projects : data.Months;
+  const most = Math.max(1,...rows.map(row=>row.Tokens));
+  return rows.map(row=>{
+    const line = element('div','token-row');
+    const bar = element('div','token-bar');
+    const fill = element('i');
+    fill.style.width = (100*row.Tokens/most)+'%';
+    bar.append(fill);
+    line.title = compactNumber.format(row.Messages)+' messages';
+    line.append(element('span','',rowName(tab,row.Name)),
+      element('strong','',compactNumber.format(row.Tokens)+' · '+money.format(row.Cost)),bar);
+    return line;
+  });
 }
 
+function figures(items: string[][]) {
+  const list = element('dl');
+  for (const [label,value] of items) {
+    const item = element('div');
+    item.append(element('dt','',label),element('dd','',value));
+    list.append(item);
+  }
+  return list;
+}
+
+function duration(ms: number) {
+  const minutes = Math.round(ms/minute);
+  return minutes < 60 ? minutes+'m' : Math.floor(minutes/60)+'h '+(minutes%60)+'m';
+}
+
+function rowName(tab: string, name: string) {
+  const date = new Date(tab === 'months' ? name+'-01T00:00' : name+'T00:00');
+  if (tab === 'daily' && !Number.isNaN(date.getTime())) return date.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+  if (tab === 'months' && !Number.isNaN(date.getTime())) return date.toLocaleDateString('en-GB',{month:'long',year:'numeric'});
+  return name;
+}
+
+const previewTokens: TokenData = {
+  Models:[{Model:'preview-model',Input:1200000,Output:84000,CacheRead:5600000,CacheWrite:0,Reasoning:12000,Messages:96,Cost:12.5}],
+  Daily:[{Name:'2026-12-02',Tokens:4800000,Cost:8.1,Messages:60},{Name:'2026-12-01',Tokens:2096000,Cost:4.4,Messages:36}],
+  Hours:[{Name:'09:00',Tokens:2896000,Cost:5,Messages:40},{Name:'14:00',Tokens:4000000,Cost:7.5,Messages:56}],
+  Projects:[{Name:'preview-project',Tokens:6896000,Cost:12.5,Messages:96}],
+  Months:[{Name:'2026-12',Tokens:6896000,Cost:12.5,Messages:96}],
+  Activity:{ActiveMs:9000000,LongestMs:3600000,Concurrent:2,Sessions:5,ActiveDays:2,AveragePerDay:6.25,BusiestDayCost:8.1},
+};
+
 async function readTokens(provider: string, period: string, key: string) {
+  await null; // Never finish inside the render that asked for the reading.
   let report: TokenReport;
   try {
-    const result = native ? await invoke<{Models: TokenModel[]}>('read_tokens',{provider,period})
-      : {Models:[{Model:'preview-model',Input:1200000,Output:84000,CacheRead:5600000,CacheWrite:0,
-        Reasoning:12000,Messages:96,Cost:12.5}]};
-    if (!Array.isArray(result.Models)) throw new Error('Invalid token data');
-    report = {at:Date.now(),models:result.Models};
+    const data = native ? await invoke<TokenData>('read_tokens',{provider,period}) : previewTokens;
+    if (![data.Models,data.Daily,data.Hours,data.Projects,data.Months].every(Array.isArray)) throw new Error('Invalid token data');
+    report = {at:Date.now(),data};
   } catch {
     report = {at:Date.now(),failed:true};
   }
   tokenReports.set(key,report);
   const open = providers.find(item=>item.Name === detailName);
   if (details.open && open) showTokens(open.Name);
+  else if (!detailsWindow && providers.some(item=>!item.Windows.length && providerIds[item.Name] === provider)) renderProviders();
 }
 
 byId('token-periods').addEventListener('click',event=>{
@@ -644,7 +766,13 @@ byId('token-periods').addEventListener('click',event=>{
   tokenPeriod = period;
   showTokens(detailName);
 });
-
+byId('details-tabs').addEventListener('click',event=>{
+  const tab = event.target instanceof HTMLElement ? event.target.dataset.tab : undefined;
+  if (!tab || !detailName) return;
+  activeTab = tab;
+  showTokens(detailName);
+  byId('details-scroll').scrollTop = 0;
+});
 function openDetails(name: string) {
   if (native && !detailsWindow) {
     void invoke('open_details',{provider:providerIds[name]}).then(share)
@@ -653,6 +781,8 @@ function openDetails(name: string) {
   }
   if (details.open) return;
   detailName = name;
+  activeTab = 'quota';
+  tokenShown = '';
   renderDetails();
   byId('details-refresh-status').hidden = !busy;
   details.showModal();
@@ -667,10 +797,24 @@ async function showDetailsWindow() {
   if (!native || !detailName) return;
   const exit = () => void native.close();
   byId('minimize-details').hidden = false;
-  byId('minimize-details').addEventListener('click',()=>void native.minimize());
+  // The details window has no taskbar button, so minimizing hides it until its card is clicked again.
+  byId('minimize-details').addEventListener('click',()=>void native.hide());
+  const pinDetails = byId<HTMLButtonElement>('pin-details');
+  pinDetails.hidden = false;
+  const keepOnTop = async (on: boolean) => {
+    await native.setAlwaysOnTop(on);
+    pinDetails.setAttribute('aria-pressed',String(on));
+  };
+  pinDetails.addEventListener('click',()=>{
+    const on = pinDetails.getAttribute('aria-pressed') !== 'true';
+    localStorage.setItem('quota-details-pin',String(on));
+    void keepOnTop(on);
+  });
   details.addEventListener('close',exit);
   preferences = await invoke<Preferences>('load_preferences');
   applyStyle(themes.find(item=>item.name === preferences.style) ?? theme);
+  const stored = localStorage.getItem('quota-details-pin');
+  await keepOnTop(stored === null ? Boolean(preferences.topmost) : stored === 'true');
   await listen<{providers: Provider[]; signIns: [string,{busy: boolean; message: string; error?: boolean}][];
     style: string; shown?: string[]; busy: boolean}>('quota-state',({payload})=>{
     providers = payload.providers;
@@ -686,6 +830,8 @@ async function showDetailsWindow() {
   });
   await listen<string>('quota-show',({payload})=>{
     detailName = nameOf(payload) ?? detailName;
+    activeTab = 'quota';
+    tokenShown = '';
     renderDetails();
     byId('details-scroll').scrollTop = 0;
   });
@@ -975,6 +1121,14 @@ async function fit() {
   }
 }
 
+// An installed copy updates itself from GitHub releases; the script respects the Settings switch.
+async function checkForUpdate() {
+  try {
+    const {Updating} = await invoke<{Updating: string}>('check_update');
+    if (Updating) tell('Updating to '+Updating+'. Quota Desk will restart.');
+  } catch { /* Offline or rate limited: the next check tries again. */ }
+}
+
 async function start() {
   window.setInterval(renderTimes,30_000);
   if (!native) {
@@ -1018,6 +1172,10 @@ async function start() {
   }
   void refreshUsage();
   window.setInterval(()=>void refreshUsage(),5*minute);
+  if (native) {
+    window.setTimeout(()=>void checkForUpdate(),minute/3);
+    window.setInterval(()=>void checkForUpdate(),360*minute);
+  }
 }
 window.matchMedia?.('(prefers-color-scheme: light)').addEventListener('change',()=>{
   if (theme.adaptive) applyStyle(theme, false);

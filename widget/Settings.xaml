@@ -328,6 +328,17 @@
                                 </CheckBox>
                             </StackPanel>
                         </Border>
+                        <TextBlock Text="Updates" Style="{StaticResource Heading}" Margin="0,4,0,10"/>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                            <CheckBox x:Name="AutoUpdate" Style="{StaticResource Provider}" Uid="last"
+                                      AutomationProperties.Name="Install updates automatically"
+                                      AutomationProperties.HelpText="Downloads new releases from GitHub and restarts Quota Desk.">
+                                <StackPanel>
+                                    <TextBlock Text="Install updates automatically"/>
+                                    <TextBlock Text="Downloads new releases from GitHub and restarts Quota Desk." Style="{StaticResource SmallHint}"/>
+                                </StackPanel>
+                            </CheckBox>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

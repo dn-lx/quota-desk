@@ -146,6 +146,17 @@ try {
   await page.setViewportSize({width:440,height:400});
   assert.ok(await details.evaluate(e=>e.clientHeight+2===innerHeight));
   assert.ok(await details.locator('#details-scroll').evaluate(e=>e.scrollHeight>e.clientHeight));
+  const tabStrip = details.getByRole('tablist');
+  await tabStrip.getByRole('tab',{name:'Months'}).waitFor();
+  assert.deepEqual(await tabStrip.getByRole('tab').allTextContents(),['Quota','Models','Daily','Hours','Projects','Activity','Months']);
+  for (const [tab,text] of [['Models','preview-model'],['Daily',/Wed,? 2 Dec/],['Hours','14:00'],['Projects','preview-project'],['Activity','Longest stretch'],['Months','December 2026']]) {
+    await tabStrip.getByRole('tab',{name:tab}).click();
+    assert.equal(await details.locator('#token-view').getByText(text).count(),1,tab);
+    assert.equal(await details.locator('#details-quota-panel').isVisible(),false,tab);
+    await details.screenshot({path:output+'/Tab '+tab+'.png'});
+  }
+  await tabStrip.getByRole('tab',{name:'Quota'}).click();
+  assert.equal(await details.locator('#details-tokens').isVisible(),false);
   await details.getByRole('button',{name:'Refresh now',exact:true}).click();
   assert.equal(await details.getByText('Usage refreshed.',{exact:true}).count(),1);
   await page.keyboard.press('Escape');

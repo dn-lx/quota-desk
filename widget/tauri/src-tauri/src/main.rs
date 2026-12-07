@@ -44,6 +44,14 @@ async fn read_tokens(state: State<'_, Widget>, provider: String, period: String)
         .map_err(|_| "Token reader stopped".to_owned())?
 }
 
+#[tauri::command]
+async fn check_update(state: State<'_, Widget>) -> Result<Value, String> {
+    let root = state.root.clone();
+    tauri::async_runtime::spawn_blocking(move || run_reader(root, "update.ps1", &[]))
+        .await
+        .map_err(|_| "Update check stopped".to_owned())?
+}
+
 fn fetch(root: PathBuf, fresh: bool) -> Result<Value, String> {
     run_reader(root, "read.ps1", &["-MaxAgeSeconds", if fresh { "0" } else { "20" }])
 }
@@ -194,6 +202,7 @@ async fn open_details(app: AppHandle, provider: String) -> Result<(), String> {
         return Err("Unknown provider".into());
     }
     if let Some(window) = app.get_webview_window("details") {
+        window.show().map_err(|error| error.to_string())?;
         window.unminimize().map_err(|error| error.to_string())?;
         window.set_focus().map_err(|error| error.to_string())?;
         return app.emit_to("details", "quota-show", provider).map_err(|error| error.to_string());
@@ -212,6 +221,7 @@ async fn open_details(app: AppHandle, provider: String) -> Result<(), String> {
         .shadow(false)
         .resizable(false)
         .always_on_top(pinned)
+        .skip_taskbar(true)
         .center()
         .drag_and_drop(false)
         .build()
@@ -258,7 +268,7 @@ fn main() {
             }
         })
         .manage(Widget { root, preferences, saving: Mutex::new(()) })
-        .invoke_handler(tauri::generate_handler![read_usage, load_preferences, save_preferences, open_settings, open_styles, change_style, sign_in_provider, open_details, read_tokens])
+        .invoke_handler(tauri::generate_handler![read_usage, load_preferences, save_preferences, open_settings, open_styles, change_style, sign_in_provider, open_details, read_tokens, check_update])
         .run(tauri::generate_context!())
         .expect("Could not run Quota Desk");
 }
