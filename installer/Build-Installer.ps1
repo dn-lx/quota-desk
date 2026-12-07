@@ -2,7 +2,7 @@
     [Parameter(Mandatory)][string]$MakeNsis,
     [Parameter(Mandatory)][string]$WebViewBootstrapper,
     [Parameter(Mandatory)][string]$NodeDistribution,
-    [string]$Version = '0.3.0',
+    [string]$Version = '0.3.1',
     [switch]$TestIdentity,
     [switch]$Sign
 )
@@ -51,10 +51,30 @@ $icon = Join-Path $iconDir 'icon.ico'
 & $compiler /nologo /target:winexe /reference:System.Windows.Forms.dll "/win32icon:$icon" "/out:$launcher" (Join-Path $root 'widget\ShortcutLauncher.cs')
 if ($LASTEXITCODE) { throw 'Could not compile the installed launcher.' }
 
+# Setup's side and header pictures, drawn from the app icon.
+Add-Type -AssemblyName System.Drawing
+$art = Join-Path $output 'art'
+$null = New-Item -ItemType Directory -Force $art
+$logo = [Drawing.Image]::FromFile((Join-Path $root 'docs/images/icon.png'))
+foreach ($picture in @(
+    @{ Name = 'side'; Width = 164; Height = 314; Back = '#13234a'; X = 34; Y = 40; Size = 96 }
+    @{ Name = 'header'; Width = 150; Height = 57; Back = '#ffffff'; X = 98; Y = 6; Size = 45 }
+)) {
+    $bitmap = [Drawing.Bitmap]::new($picture.Width, $picture.Height, [Drawing.Imaging.PixelFormat]::Format24bppRgb)
+    $canvas = [Drawing.Graphics]::FromImage($bitmap)
+    $canvas.InterpolationMode = 'HighQualityBicubic'
+    $canvas.Clear([Drawing.ColorTranslator]::FromHtml($picture.Back))
+    $canvas.DrawImage($logo, $picture.X, $picture.Y, $picture.Size, $picture.Size)
+    $bitmap.Save((Join-Path $art ($picture.Name + '.bmp')), [Drawing.Imaging.ImageFormat]::Bmp)
+    $canvas.Dispose()
+    $bitmap.Dispose()
+}
+$logo.Dispose()
+
 $name = if ($TestIdentity) { 'Quota Desk Setup Test' } else { 'Quota Desk' }
 $fileName = if ($TestIdentity) { "QuotaDesk-$Version-x64-TestSetup.exe" } else { "QuotaDesk-$Version-x64-Setup.exe" }
 $setup = Join-Path $output $fileName
-& $MakeNsis "/DPRODUCT=$name" "/DVERSION=$Version" "/DOUTPUT=$setup" "/DSTAGE=$stage" "/DWEBVIEW=$WebViewBootstrapper" (Join-Path $PSScriptRoot 'Setup.nsi')
+& $MakeNsis "/DPRODUCT=$name" "/DVERSION=$Version" "/DOUTPUT=$setup" "/DSTAGE=$stage" "/DART=$art" "/DWEBVIEW=$WebViewBootstrapper" (Join-Path $PSScriptRoot 'Setup.nsi')
 if ($LASTEXITCODE) { throw 'MakeNSIS failed.' }
 if ($Sign) {
     signtool.exe sign /a /fd SHA256 /tr https://timestamp.digicert.com /td SHA256 $setup

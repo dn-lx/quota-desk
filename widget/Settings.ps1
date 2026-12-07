@@ -179,6 +179,8 @@ $window.Height = [Math]::Min($window.Height, [Windows.SystemParameters]::WorkAre
 $window.Width = [Math]::Min($window.Width, [Windows.SystemParameters]::WorkArea.Width - 16)
 $iconUri = [Uri]::new((Join-Path $PSScriptRoot 'tauri/src-tauri/icons/icon.ico'))
 $window.Icon = [Windows.Media.Imaging.BitmapFrame]::Create($iconUri)
+$window.FindName('HeaderMark').Source = [Windows.Media.Imaging.BitmapDecoder]::Create($iconUri, 'None', 'OnLoad').Frames |
+    Where-Object PixelWidth -eq 64 | Select-Object -First 1
 $window.FindName('TitleBar').Add_MouseLeftButtonDown({ $window.DragMove() })
 $window.FindName('MinimizeWindow').Add_Click({ $window.WindowState = 'Minimized' })
 $window.FindName('CloseWindow').Add_Click({ $window.Close() })

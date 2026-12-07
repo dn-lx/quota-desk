@@ -20,6 +20,13 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"
 
 !define MUI_ICON "${STAGE}\widget\tauri\src-tauri\icons\icon.ico"
+!define MUI_UNICON "${STAGE}\widget\tauri\src-tauri\icons\icon.ico"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "${ART}\side.bmp"
+!define MUI_UNWELCOMEFINISHPAGE_BITMAP "${ART}\side.bmp"
+!define MUI_HEADERIMAGE
+!define MUI_HEADERIMAGE_RIGHT
+!define MUI_HEADERIMAGE_BITMAP "${ART}\header.bmp"
+!define MUI_HEADERIMAGE_UNBITMAP "${ART}\header.bmp"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Quota Desk.exe"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_COMPONENTS

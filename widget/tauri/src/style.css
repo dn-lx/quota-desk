@@ -74,16 +74,11 @@ button svg { width: 16px; height: 16px; }
   user-select: none;
 }
 .mark {
-  display: grid;
-  place-items: center;
   width: 24px;
   height: 24px;
   flex: none;
-  border-radius: 7px;
-  color: var(--accent);
-  background: var(--glow);
+  background: url('../../../assets/icon.svg') center / contain no-repeat;
 }
-.mark svg { width: 15px; height: 15px; }
 #heading, .window-title h1 { font: 650 14px/1.2 var(--display); letter-spacing: -.01em; }
 .tools { display: flex; align-items: center; gap: 3px; }
 .tools button, #dismiss, #dismiss-details, #pin-details[aria-pressed] {
