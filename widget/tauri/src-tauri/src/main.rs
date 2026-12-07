@@ -192,6 +192,7 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(note) = app.get_webview_window("main") {
                 let _ = note.show();
+                let _ = note.unminimize();
                 let _ = note.set_focus();
             }
         }))

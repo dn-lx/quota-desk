@@ -96,7 +96,7 @@ button svg { width: 16px; height: 16px; }
 }
 .tools button:hover, #dismiss:hover { background-color: var(--glow); color: var(--header-ink); }
 #pin[aria-pressed=true] { color: var(--accent); background-color: var(--glow); }
-#close:hover { color: var(--header-ink); border-color: var(--header-muted); }
+#minimize:hover, #close:hover { color: var(--header-ink); border-color: var(--header-muted); }
 
 #tightest {
   display: flex;

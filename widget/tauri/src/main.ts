@@ -37,6 +37,7 @@ const settings = byId<HTMLButtonElement>('settings');
 const refresh = byId<HTMLButtonElement>('refresh');
 const pin = byId<HTMLButtonElement>('pin');
 const close = byId<HTMLButtonElement>('close');
+const minimize = byId<HTMLButtonElement>('minimize');
 const params = new URLSearchParams(location.search);
 const standaloneStyles = params.get('view') === 'styles';
 if (standaloneStyles) document.documentElement.dataset.view = 'styles';
@@ -48,6 +49,7 @@ const icons = {
   settings:'<path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   refresh:'<path d="M20 6v5h-5m5 0A8 8 0 1 0 19 17"/>',
   pin:'<path d="m9 4 6 0-1 6 4 4H6l4-4zm3 10v6"/>',
+  minimize:'<path d="M6 12h12"/>',
   close:'<path d="m6 6 12 12M18 6 6 18"/>',
   external:'<path d="M13 5h6v6m0-6-8 8m6 0v5h-11v-11h5"/>',
   chevron:'<path d="m9 6 6 6-6 6"/>'
@@ -55,7 +57,7 @@ const icons = {
 function icon(name: keyof typeof icons) {
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + icons[name] + '</svg>';
 }
-for (const [button, name] of [[styles,'style'],[settings,'settings'],[refresh,'refresh'],[pin,'pin'],[close,'close'],[byId('dismiss'),'close'],[byId('dismiss-details'),'close']] as const) {
+for (const [button, name] of [[styles,'style'],[settings,'settings'],[refresh,'refresh'],[pin,'pin'],[minimize,'minimize'],[close,'close'],[byId('dismiss'),'close'],[byId('dismiss-details'),'close']] as const) {
   button.innerHTML = icon(name);
   button.title = button.getAttribute('aria-label') ?? '';
 }
@@ -763,6 +765,7 @@ gallery.addEventListener('close',()=>{
 });
 refresh.addEventListener('click',()=>void refreshUsage(true));
 close.addEventListener('click',()=>{ if (native) void save().catch(settingsError).finally(()=>native.close()); });
+minimize.addEventListener('click',()=>{ if (native) void native.minimize().catch(()=>tell('Could not minimize the widget.',true)); });
 pin.addEventListener('click',async ()=>{
   try {
     const topmost = !preferences.topmost;
@@ -776,6 +779,8 @@ function settingsError() { tell('Could not save widget settings.'); }
 async function save() {
   if (!native) return;
   const point = await native.outerPosition();
+  // Windows parks a minimized window far off screen; keep the last real position.
+  if (point.x <= -30000) return;
   await invoke('save_preferences',{prefs:{...preferences,x:point.x,y:point.y}});
 }
 
@@ -802,6 +807,7 @@ async function fit() {
   }
   if (monitor) {
     const {x,y} = await native.outerPosition();
+    if (x <= -30000) return;
     if (adjusted !== size) return;
     const area = monitor.workArea;
     const clamp = (n: number,min: number,max: number) => Math.max(min,Math.min(n,max));
