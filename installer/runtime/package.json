@@ -2,6 +2,7 @@
   "name": "quota-desk-runtime",
   "private": true,
   "dependencies": {
-    "quota-axi": "0.1.70"
+    "quota-axi": "0.1.70",
+    "tokscale": "4.24.0"
   }
 }

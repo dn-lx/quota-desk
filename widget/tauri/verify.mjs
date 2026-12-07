@@ -25,7 +25,7 @@ try {
   assert.deepEqual(await backgrounds(),[transparent,transparent]);
   assert.equal(await page.locator('#note').evaluate(e=>e.getBoundingClientRect().width),440);
   assert.equal(await page.locator('.masthead').evaluate(e=>e.getBoundingClientRect().height),44);
-  assert.equal(await page.locator('.tools button svg').count(),5);
+  assert.equal(await page.locator('.masthead .tools button svg').count(),6);
   assert.equal(await control.getAttribute('title'),'Style');
   assert.equal(await hero.getByRole('heading').textContent(),'Tightest limit');
   assert.equal(await hero.locator('.hero-title').textContent(),'Antigravity · Gemini / weekly');
@@ -207,7 +207,7 @@ try {
   await page.setViewportSize({width:640,height:674});
   await page.goto(new URL('?view=styles&style=Paper',target).href);
   const chooser = page.locator('#styles-window');
-  assert.ok((await backgrounds()).every(color=>color.startsWith('rgb(')));
+  assert.deepEqual(await backgrounds(),[transparent,transparent]);
   assert.equal(await chooser.getByRole('heading',{name:'Styles',exact:true}).count(),1);
   assert.equal(await chooser.getByRole('button',{pressed:true}).getAttribute('aria-label'),'Paper');
   assert.equal(await chooser.locator('.theme-choice').count(),17);

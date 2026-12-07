@@ -164,7 +164,6 @@ if ([Windows.SystemParameters]::HighContrast) {
         if ($theme.font -and ([Windows.Media.Fonts]::SystemFontFamilies | Where-Object { $_.Source -eq $theme.font })) {
             $window.FontFamily = [Windows.Media.FontFamily]::new($theme.font)
         }
-        $caption = @{ Dark = (Get-Luminance $canvasCol) -lt 0.35; Back = $canvasCol; Text = $canvasInkCol }
         # The same soft accent glow the widget has in its top-left corner.
         $glow = [Windows.Media.RadialGradientBrush]::new(
             [Windows.Media.Color]::FromArgb(41, $accentCol.R, $accentCol.G, $accentCol.B),
@@ -180,7 +179,9 @@ $window.Height = [Math]::Min($window.Height, [Windows.SystemParameters]::WorkAre
 $window.Width = [Math]::Min($window.Width, [Windows.SystemParameters]::WorkArea.Width - 16)
 $iconUri = [Uri]::new((Join-Path $PSScriptRoot 'tauri/src-tauri/icons/icon.ico'))
 $window.Icon = [Windows.Media.Imaging.BitmapFrame]::Create($iconUri)
-$window.FindName('AppMark').Source = $window.Icon
+$window.FindName('TitleBar').Add_MouseLeftButtonDown({ $window.DragMove() })
+$window.FindName('MinimizeWindow').Add_Click({ $window.WindowState = 'Minimized' })
+$window.FindName('CloseWindow').Add_Click({ $window.Close() })
 $save = $window.FindName('Save')
 $cancel = $window.FindName('Cancel')
 $status = $window.FindName('Status')
@@ -393,7 +394,7 @@ if ($SmokeTest) {
         $tabs = $window.FindName('SettingsTabs')
         $view = $window.Content
         $width = [int]$window.Width
-        $height = [int]$window.Height - 36
+        $height = [int]$window.Height
         foreach ($index in 0..1) {
             $tabs.SelectedIndex = $index
             $view.Measure([Windows.Size]::new($width, $height))
@@ -437,16 +438,6 @@ public static class QuotaDeskSettingsWindow
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wp, IntPtr lp);
-    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
-
-    // Colours are COLORREF (0x00BBGGRR). Windows 10 ignores the two colour attributes.
-    public static void SetCaption(IntPtr hwnd, bool dark, int background, int text)
-    {
-        int enabled = dark ? 1 : 0;
-        DwmSetWindowAttribute(hwnd, 20, ref enabled, sizeof(int));
-        DwmSetWindowAttribute(hwnd, 35, ref background, sizeof(int));
-        DwmSetWindowAttribute(hwnd, 36, ref text, sizeof(int));
-    }
 
     public static void ShowExisting()
     {
@@ -477,13 +468,6 @@ public static class QuotaDeskSettingsWindow
 }
 '@
 
-$window.Add_SourceInitialized({
-    if ($caption) {
-        $handle = [Windows.Interop.WindowInteropHelper]::new($window).Handle
-        $back, $text = foreach ($col in $caption.Back, $caption.Text) { [int]$col.R + 256 * [int]$col.G + 65536 * [int]$col.B }
-        [QuotaDeskSettingsWindow]::SetCaption($handle, $caption.Dark, $back, $text)
-    }
-})
 $cancel.Add_Click({ $window.Close() })
 $window.Add_PreviewKeyDown({
     param($sender, $eventArgs)

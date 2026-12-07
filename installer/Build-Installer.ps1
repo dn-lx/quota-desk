@@ -2,7 +2,7 @@
     [Parameter(Mandatory)][string]$MakeNsis,
     [Parameter(Mandatory)][string]$WebViewBootstrapper,
     [Parameter(Mandatory)][string]$NodeDistribution,
-    [string]$Version = '0.2.8',
+    [string]$Version = '0.2.9',
     [switch]$TestIdentity,
     [switch]$Sign
 )
@@ -28,7 +28,7 @@ $libraries = Join-Path $stage 'scripts/lib'
 $iconDir = Join-Path $widget 'tauri/src-tauri/icons'
 $null = New-Item -ItemType Directory -Force $widget,$tauri,$runtime,$libraries,$iconDir
 $scripts = @('Launch.ps1','Settings.ps1','Settings.xaml','Companion.ps1','Companion.cs',
-    'QuotaTools.ps1','Open-ProviderSignIn.ps1','read.ps1','quota.ps1','providers.json','provider-sign-in.json','themes.json')
+    'QuotaTools.ps1','Open-ProviderSignIn.ps1','read.ps1','tokens.ps1','quota.ps1','providers.json','provider-sign-in.json','themes.json')
 foreach ($file in $scripts) { Copy-Item -LiteralPath (Join-Path $root "widget/$file") -Destination $widget }
 Copy-Item -LiteralPath "$root/widget/logos" -Destination $widget -Recurse
 Copy-Item -LiteralPath "$root/widget/tauri/src-tauri/icons/icon.ico" -Destination $iconDir
@@ -41,6 +41,8 @@ npm.cmd ci --prefix $runtime --omit=dev --ignore-scripts --no-audit --no-fund
 if ($LASTEXITCODE) { throw 'Could not stage quota-axi.' }
 & "$runtime/node.exe" "$runtime/node_modules/quota-axi/dist/bin/quota-axi.js" --version
 if ($LASTEXITCODE) { throw 'Bundled quota-axi could not start.' }
+& "$runtime/node_modules/@tokscale/cli-win32-x64-msvc/bin/tokscale.exe" --version
+if ($LASTEXITCODE) { throw 'Bundled TokScale could not start.' }
 
 $compiler = Join-Path ([Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()) 'csc.exe'
 $launcher = Join-Path $stage 'Quota Desk.exe'

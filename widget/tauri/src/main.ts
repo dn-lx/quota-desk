@@ -1,7 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { currentMonitor, getCurrentWindow, monitorFromPoint } from '@tauri-apps/api/window';
 import { LogicalSize, PhysicalPosition } from '@tauri-apps/api/dpi';
-import { listen } from '@tauri-apps/api/event';
+import { emitTo, listen } from '@tauri-apps/api/event';
 import catalog from '../../providers.json';
 import signInCatalog from '../../provider-sign-in.json';
 import { resolveTheme, setTokens, themes, type Theme } from './themes';
@@ -40,7 +40,9 @@ const close = byId<HTMLButtonElement>('close');
 const minimize = byId<HTMLButtonElement>('minimize');
 const params = new URLSearchParams(location.search);
 const standaloneStyles = params.get('view') === 'styles';
+const detailsWindow = params.get('view') === 'details';
 if (standaloneStyles) document.documentElement.dataset.view = 'styles';
+if (detailsWindow) document.documentElement.dataset.view = 'details';
 const stylePanel = standaloneStyles ? byId('styles-window') : gallery;
 stylePanel.append(byId<HTMLTemplateElement>('style-panel').content.cloneNode(true));
 
@@ -57,7 +59,7 @@ const icons = {
 function icon(name: keyof typeof icons) {
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + icons[name] + '</svg>';
 }
-for (const [button, name] of [[styles,'style'],[settings,'settings'],[refresh,'refresh'],[pin,'pin'],[minimize,'minimize'],[close,'close'],[byId('dismiss'),'close'],[byId('dismiss-details'),'close']] as const) {
+for (const [button, name] of [[styles,'style'],[settings,'settings'],[refresh,'refresh'],[pin,'pin'],[minimize,'minimize'],[close,'close'],[byId('dismiss'),'close'],[byId('minimize-details'),'minimize'],[byId('dismiss-details'),'close']] as const) {
   button.innerHTML = icon(name);
   button.title = button.getAttribute('aria-label') ?? '';
 }
@@ -359,6 +361,16 @@ function renderProviders() {
   }
   if (details.open) renderDetails();
   renderTimes();
+  share();
+}
+
+// The details window shows the main widget's reading, so every change is passed on to it.
+let shared: Promise<unknown> = Promise.resolve();
+function share() {
+  if (!native || detailsWindow || standaloneStyles) return;
+  const state = {providers,signIns:[...signIns],style:committedTheme.name,shown:preferences.providers,busy};
+  // One at a time: sent together, a stale "busy" can arrive after the final state.
+  shared = shared.then(()=>emitTo('details','quota-state',state)).catch(()=>{});
 }
 
 function unavailable(provider: Provider) {
@@ -551,23 +563,144 @@ function renderDetails() {
   message.hidden = !result;
   message.classList.toggle('error',Boolean(result?.error));
   detailTimeUpdates.forEach(update=>update(Date.now()));
+  showTokens(provider.Name);
 }
 
+type TokenModel = {
+  Model: string; Input: number; Output: number; CacheRead: number; CacheWrite: number;
+  Reasoning: number; Messages: number; Cost: number;
+};
+type TokenReport = { at: number; models?: TokenModel[]; failed?: boolean };
+const tokenClients = ['codex','claude','agy','copilot','kimi','grok'];
+const tokenReports = new Map<string,TokenReport>();
+let tokenPeriod = 'week';
+let tokenShown = '';
+const compactNumber = new Intl.NumberFormat('en-GB',{notation:'compact',maximumFractionDigits:1});
+const money = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
+
+function showTokens(name: string) {
+  const id = providerIds[name];
+  const section = byId('details-tokens');
+  section.hidden = !tokenClients.includes(id) || Boolean(native) !== detailsWindow;
+  if (section.hidden) return;
+  for (const button of section.querySelectorAll('button')) {
+    button.setAttribute('aria-pressed',String(button.dataset.period === tokenPeriod));
+  }
+  const key = id+':'+tokenPeriod;
+  let report = tokenReports.get(key);
+  if (!report || (report.at && Date.now()-report.at > 5*minute)) {
+    report = {at:0,models:report?.models};
+    tokenReports.set(key,report);
+    void readTokens(id,tokenPeriod,key);
+  }
+  const state = key+':'+report.at+':'+report.failed+':'+Boolean(report.models);
+  if (state === tokenShown) return;
+  tokenShown = state;
+  const models = report.models ?? [];
+  const total = (model: TokenModel) => model.Input+model.Output+model.CacheRead+model.CacheWrite+model.Reasoning;
+  const status = byId('token-status');
+  status.textContent = report.failed ? 'Could not read token usage.'
+    : !report.models ? 'Reading session logs…'
+    : !models.length ? 'No usage recorded in this period.'
+    : compactNumber.format(models.reduce((sum,m)=>sum+total(m),0))+' tokens · about '+
+      money.format(models.reduce((sum,m)=>sum+m.Cost,0))+(report.at ? '' : ' · updating…');
+  byId('token-models').replaceChildren(...models.map(model=>{
+    const row = element('section','token-model');
+    const heading = element('header');
+    heading.append(element('h4','',model.Model),
+      element('strong','',model.Cost > 0 ? money.format(model.Cost) : 'no price'));
+    const figures = element('dl');
+    for (const [label,value] of [['Total',total(model)],['Input',model.Input],['Output',model.Output],
+      ['Cache read',model.CacheRead],['Cache write',model.CacheWrite],['Reasoning',model.Reasoning],
+      ['Messages',model.Messages]] as const) {
+      const item = element('div');
+      item.append(element('dt','',label),element('dd','',compactNumber.format(value)));
+      figures.append(item);
+    }
+    row.append(heading,figures);
+    return row;
+  }));
+}
+
+async function readTokens(provider: string, period: string, key: string) {
+  let report: TokenReport;
+  try {
+    const result = native ? await invoke<{Models: TokenModel[]}>('read_tokens',{provider,period})
+      : {Models:[{Model:'preview-model',Input:1200000,Output:84000,CacheRead:5600000,CacheWrite:0,
+        Reasoning:12000,Messages:96,Cost:12.5}]};
+    if (!Array.isArray(result.Models)) throw new Error('Invalid token data');
+    report = {at:Date.now(),models:result.Models};
+  } catch {
+    report = {at:Date.now(),failed:true};
+  }
+  tokenReports.set(key,report);
+  const open = providers.find(item=>item.Name === detailName);
+  if (details.open && open) showTokens(open.Name);
+}
+
+byId('token-periods').addEventListener('click',event=>{
+  const period = event.target instanceof HTMLElement ? event.target.dataset.period : undefined;
+  if (!period || !detailName) return;
+  tokenPeriod = period;
+  showTokens(detailName);
+});
+
 function openDetails(name: string) {
+  if (native && !detailsWindow) {
+    void invoke('open_details',{provider:providerIds[name]}).then(share)
+      .catch(()=>tell('Could not open the details.',true));
+    return;
+  }
   if (details.open) return;
   detailName = name;
   renderDetails();
   byId('details-refresh-status').hidden = !busy;
   details.showModal();
   byId('details-scroll').scrollTop = 0;
-  if (native) void fit().catch(settingsError);
+  if (native && !detailsWindow) void fit().catch(settingsError);
+}
+
+async function showDetailsWindow() {
+  note.hidden = true;
+  const nameOf = (id: string | null) => Object.keys(providerIds).find(name=>providerIds[name] === id);
+  detailName = nameOf(params.get('provider'));
+  if (!native || !detailName) return;
+  const exit = () => void native.close();
+  byId('minimize-details').hidden = false;
+  byId('minimize-details').addEventListener('click',()=>void native.minimize());
+  details.addEventListener('close',exit);
+  preferences = await invoke<Preferences>('load_preferences');
+  applyStyle(themes.find(item=>item.name === preferences.style) ?? theme);
+  await listen<{providers: Provider[]; signIns: [string,{busy: boolean; message: string; error?: boolean}][];
+    style: string; shown?: string[]; busy: boolean}>('quota-state',({payload})=>{
+    providers = payload.providers;
+    preferences.providers = payload.shown;
+    signIns.clear();
+    for (const [name,state] of payload.signIns) signIns.set(name,state);
+    const status = byId('details-refresh-status');
+    status.textContent = payload.busy ? 'Refreshing usage…' : status.textContent && 'Usage refreshed.';
+    status.hidden = !payload.busy && !status.textContent;
+    detailsRefresh.setAttribute('aria-disabled',String(payload.busy));
+    busy = payload.busy;
+    applyStyle(themes.find(item=>item.name === payload.style) ?? theme);
+  });
+  await listen<string>('quota-show',({payload})=>{
+    detailName = nameOf(payload) ?? detailName;
+    renderDetails();
+    byId('details-scroll').scrollTop = 0;
+  });
+  details.showModal();
+  renderDetails();
+  window.setInterval(renderTimes,30_000);
+  await native.show();
+  await emitTo('main','quota-details-ready',null);
 }
 
 byId('dismiss-details').addEventListener('click',()=>details.close());
 byId('details-sign-in').addEventListener('click',()=>{ if (detailName) void signInToProvider(detailName); });
 detailsRefresh.addEventListener('click',()=>{ if (!busy) void refreshUsage(true); });
 details.addEventListener('close',()=>{
-  if (details.open) return;
+  if (details.open || detailsWindow) return;
   if (detailName) findTrigger(detailName)?.focus({preventScroll:true});
   detailName = undefined;
   detailTimeUpdates.length = 0;
@@ -578,6 +711,10 @@ async function signInToProvider(name: string) {
   const provider = providerIds[name];
   const action = signInActions[provider];
   if (!action || signIns.get(name)?.busy) return;
+  if (detailsWindow) {
+    await emitTo('main','quota-action',{name});
+    return;
+  }
   if (!native) {
     window.open(action.url,'_blank','noopener,noreferrer');
     return;
@@ -636,6 +773,10 @@ function isReading(value: unknown): value is Provider[] {
       nonnegative(q.Used) && q.Used <= 100));
 }
 async function refreshUsage(fresh = false) {
+  if (detailsWindow) {
+    await emitTo('main','quota-action',{});
+    return;
+  }
   if (busy) {
     if (fresh) freshPending = true;
     return;
@@ -650,6 +791,7 @@ async function refreshUsage(fresh = false) {
   refresh.classList.add('busy');
   refresh.setAttribute('aria-busy','true');
   tell('Refreshing usage...');
+  share();
   try {
     const reading: unknown = native ? await invoke('read_usage',{fresh}) : fixture;
     if (!isReading(reading)) throw new Error('Invalid quota data');
@@ -671,6 +813,7 @@ async function refreshUsage(fresh = false) {
     refresh.removeAttribute('aria-busy');
     detailsRefresh.removeAttribute('aria-disabled');
     busy = false;
+    share();
     if (freshPending) {
       freshPending = false;
       void refreshUsage(true);
@@ -722,9 +865,24 @@ async function showStandaloneStyles() {
   const current = themes.find(item=>item.name === prefs.style) ?? theme;
   const target = document.documentElement;
   setTokens(target,resolveTheme(current));
+  // The same header as the widget: mark, title, minimize and close, and it drags the window.
   const heading = element('h1','','Styles');
   heading.id = 'style-heading';
-  byId('style-heading').replaceWith(heading);
+  const bar = element('header','masthead');
+  const drag = element('div','window-title');
+  drag.dataset.tauriDragRegion = 'deep';
+  drag.append(document.querySelector('.mark')!.cloneNode(true),heading);
+  const tools = element('div','tools');
+  const shrink = element('button');
+  shrink.type = 'button';
+  shrink.innerHTML = icon('minimize');
+  shrink.title = 'Minimize';
+  shrink.setAttribute('aria-label','Minimize styles');
+  shrink.addEventListener('click',()=>{ if (native) void native.minimize(); });
+  tools.append(shrink,byId('dismiss'));
+  bar.append(drag,tools);
+  const hint = stylePanel.querySelector('.gallery-hint')!;
+  stylePanel.querySelector('.gallery-header')!.replaceWith(bar,hint);
   let selected = current;
   const exit = () => { if (native) void native.close(); };
   const send = async (choice: Theme | undefined, commit: boolean) => {
@@ -834,6 +992,11 @@ async function start() {
       if (payload.commit) void save().catch(settingsError);
       if (payload.restoreFocus) styles.focus({preventScroll:true});
     });
+    await listen('quota-details-ready',share);
+    await listen<{name?: string}>('quota-action',({payload})=>{
+      if (payload.name) void signInToProvider(payload.name);
+      else if (!busy) void refreshUsage(true);
+    });
     await native.setAlwaysOnTop(Boolean(preferences.topmost));
     pin.setAttribute('aria-pressed',String(Boolean(preferences.topmost)));
     if (typeof preferences.x === 'number' && typeof preferences.y === 'number' &&
@@ -860,6 +1023,7 @@ window.matchMedia?.('(prefers-color-scheme: light)').addEventListener('change',(
   if (theme.adaptive) applyStyle(theme, false);
 });
 if (standaloneStyles) void showStandaloneStyles().catch(settingsError);
+else if (detailsWindow) void showDetailsWindow().catch(settingsError);
 else void start();
 
 settings.addEventListener('click',()=> {

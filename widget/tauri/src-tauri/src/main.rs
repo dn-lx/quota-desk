@@ -31,14 +31,31 @@ async fn read_usage(state: State<'_, Widget>, fresh: Option<bool>) -> Result<Val
         .map_err(|_| "Quota reader stopped".to_owned())?
 }
 
+#[tauri::command]
+async fn read_tokens(state: State<'_, Widget>, provider: String, period: String) -> Result<Value, String> {
+    if !["codex", "claude", "agy", "copilot", "kimi", "grok"].contains(&provider.as_str())
+        || !["today", "week", "month"].contains(&period.as_str())
+    {
+        return Err("Unknown token report".into());
+    }
+    let root = state.root.clone();
+    tauri::async_runtime::spawn_blocking(move || run_reader(root, "tokens.ps1", &["-Provider", &provider, "-Period", &period]))
+        .await
+        .map_err(|_| "Token reader stopped".to_owned())?
+}
+
 fn fetch(root: PathBuf, fresh: bool) -> Result<Value, String> {
+    run_reader(root, "read.ps1", &["-MaxAgeSeconds", if fresh { "0" } else { "20" }])
+}
+
+fn run_reader(root: PathBuf, script: &str, arguments: &[&str]) -> Result<Value, String> {
     let shell = PathBuf::from(std::env::var_os("SystemRoot").ok_or("Windows path unavailable")?)
         .join("System32/WindowsPowerShell/v1.0/powershell.exe");
-    let script = root.join("read.ps1");
+    let script = root.join(script);
     let mut child = Command::new(shell)
         .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
         .arg(script)
-        .args(["-MaxAgeSeconds", if fresh { "0" } else { "20" }])
+        .args(arguments)
         .current_dir(root)
         .creation_flags(0x0800_0000)
         .stdout(Stdio::piped())
@@ -152,6 +169,9 @@ async fn open_styles(app: AppHandle) -> Result<(), String> {
         .title("Quota Desk Styles")
         .inner_size(width, height)
         .min_inner_size(360.0, 340.0)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
         .center()
         .drag_and_drop(false)
         .build()
@@ -164,6 +184,38 @@ async fn open_styles(app: AppHandle) -> Result<(), String> {
             }
         }
     });
+    Ok(())
+}
+
+#[tauri::command]
+async fn open_details(app: AppHandle, provider: String) -> Result<(), String> {
+    let catalog: Value = serde_json::from_str(PROVIDERS).map_err(|_| "Invalid provider catalog")?;
+    if !catalog.as_object().is_some_and(|names| names.values().any(|id| id.as_str() == Some(&provider))) {
+        return Err("Unknown provider".into());
+    }
+    if let Some(window) = app.get_webview_window("details") {
+        window.unminimize().map_err(|error| error.to_string())?;
+        window.set_focus().map_err(|error| error.to_string())?;
+        return app.emit_to("details", "quota-show", provider).map_err(|error| error.to_string());
+    }
+    let (width, height) = app.primary_monitor().ok().flatten().map_or((460.0, 820.0), |monitor| {
+        let area = monitor.work_area().size.to_logical::<f64>(monitor.scale_factor());
+        ((area.width - 24.0).clamp(360.0, 460.0), (area.height - 48.0).clamp(340.0, 860.0))
+    });
+    let pinned = app.get_webview_window("main").is_some_and(|main| main.is_always_on_top().unwrap_or(false));
+    let url = format!("index.html?view=details&provider={provider}");
+    WebviewWindowBuilder::new(&app, "details", WebviewUrl::App(url.into()))
+        .title("Quota Desk Details")
+        .inner_size(width, height)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .resizable(false)
+        .always_on_top(pinned)
+        .center()
+        .drag_and_drop(false)
+        .build()
+        .map_err(|error| error.to_string())?;
     Ok(())
 }
 
@@ -198,13 +250,15 @@ fn main() {
         }))
         .on_window_event(|window, event| {
             if window.label() == "main" && matches!(event, WindowEvent::Destroyed) {
-                if let Some(styles) = window.get_webview_window("styles") {
-                    let _ = styles.close();
+                for label in ["styles", "details"] {
+                    if let Some(other) = window.get_webview_window(label) {
+                        let _ = other.close();
+                    }
                 }
             }
         })
         .manage(Widget { root, preferences, saving: Mutex::new(()) })
-        .invoke_handler(tauri::generate_handler![read_usage, load_preferences, save_preferences, open_settings, open_styles, change_style, sign_in_provider])
+        .invoke_handler(tauri::generate_handler![read_usage, load_preferences, save_preferences, open_settings, open_styles, change_style, sign_in_provider, open_details, read_tokens])
         .run(tauri::generate_context!())
         .expect("Could not run Quota Desk");
 }
