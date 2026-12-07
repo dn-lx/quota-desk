@@ -59,7 +59,7 @@ const icons = {
 function icon(name: keyof typeof icons) {
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + icons[name] + '</svg>';
 }
-for (const [button, name] of [[styles,'style'],[settings,'settings'],[refresh,'refresh'],[pin,'pin'],[minimize,'minimize'],[close,'close'],[byId('dismiss'),'close'],[byId('pin-details'),'pin'],[byId('minimize-details'),'minimize'],[byId('dismiss-details'),'close']] as const) {
+for (const [button, name] of [[styles,'style'],[settings,'settings'],[refresh,'refresh'],[detailsRefresh,'refresh'],[pin,'pin'],[minimize,'minimize'],[close,'close'],[byId('dismiss'),'close'],[byId('pin-details'),'pin'],[byId('minimize-details'),'minimize'],[byId('dismiss-details'),'close']] as const) {
   button.innerHTML = icon(name);
   button.title = button.getAttribute('aria-label') ?? '';
 }
@@ -390,7 +390,6 @@ function configureSignIn(button: HTMLButtonElement, provider: Provider) {
   const again = /again/i.test(provider.Status) || (provider.Windows.length > 0 && /sign in/i.test(provider.Status));
   button.textContent = busy ? 'Signing in…' : again ? 'Sign in again' : 'Sign in';
   button.setAttribute('aria-label','Sign in to ' + provider.Name);
-  if (button.id === 'details-sign-in') button.insertAdjacentHTML('beforeend',icon('external'));
 }
 
 function localDateTime(time: number) {
@@ -550,16 +549,13 @@ function renderDetails() {
   const action = signInActions[providerIds[provider.Name]];
   if (!provider.Windows.length) {
     quotas.append(element('p','details-empty',action && unavailable(provider)
-      ? 'No usage could be read. Sign in or press Refresh now.' : 'No quota windows available.'));
-  }
-  byId('details-sign-in').hidden = !action;
-  const hint = byId('sign-in-hint');
-  hint.hidden = !action?.hint;
-  hint.textContent = action?.hint ?? '';
-  if (action) {
-    configureSignIn(byId<HTMLButtonElement>('details-sign-in'),provider);
+      ? 'No usage could be read. Sign in from the widget, or press refresh.' : 'No quota windows available.'));
   }
   const result = signIns.get(provider.Name);
+  // Signing in starts on the widget's card; what to do next is shown here only while it is going on.
+  const hint = byId('sign-in-hint');
+  hint.hidden = !result || !action?.hint;
+  hint.textContent = action?.hint ?? '';
   const message = byId('sign-in-result');
   message.textContent = result?.message ?? '';
   message.hidden = !result;
@@ -586,6 +582,7 @@ const tokenClients = ['codex','claude','agy','copilot','kimi','grok'];
 // A tab appears only when the last 30 days (or, for Months, any month) hold something to show in it.
 const tabs = [
   ['quota','Quota',()=>true],
+  ['overview','Overview',(d: TokenData)=>d.Models.length > 0],
   ['models','Models',(d: TokenData)=>d.Models.length > 0],
   ['daily','Daily',(d: TokenData)=>d.Daily.length > 0],
   ['hours','Hours',(d: TokenData)=>d.Hours.length > 0],
@@ -643,10 +640,13 @@ function showTokens(name: string) {
     return;
   }
   const overview = tokenReport(id,'month');
-  const shown = tabs.filter(([,,has])=>has === tabs[0][2] || (overview.data && (has as (d: TokenData)=>boolean)(overview.data)));
-  if (!shown.some(([tab])=>tab === activeTab)) activeTab = 'quota';
+  let shown = tabs.filter(([,,has])=>has === tabs[0][2] || (overview.data && (has as (d: TokenData)=>boolean)(overview.data)));
+  // With no quota to show, the Quota tab goes as soon as the logs offer something else.
+  const hasQuota = Boolean(provider?.Windows.length);
+  if (!hasQuota && shown.length > 1) shown = shown.slice(1);
+  if (!shown.some(([tab])=>tab === activeTab)) activeTab = shown[0][0];
   const report = activeTab === 'quota' || activeTab === 'months' ? overview : tokenReport(id,tokenPeriod);
-  const state = [id,activeTab,tokenPeriod,report.at,report.failed,Boolean(report.data),overview.at,Boolean(overview.data)].join(':');
+  const state = [id,hasQuota,activeTab,tokenPeriod,report.at,report.failed,Boolean(report.data),overview.at,Boolean(overview.data)].join(':');
   if (state === tokenShown) return;
   tokenShown = state;
   const focused = strip.contains(document.activeElement);
@@ -675,18 +675,22 @@ function showTokens(name: string) {
     : empty ? 'No usage recorded in this period.'
     : activeTab === 'months' ? 'All recorded months'
     : totalsText(data)+(report.at ? '' : ' · updating…');
-  byId('token-view').replaceChildren(...(empty ? [] : tokenView(activeTab,data)));
+  const view = byId('token-view');
+  view.className = ['models','overview'].includes(activeTab) ? activeTab : 'rows';
+  view.replaceChildren(...(empty ? [] : activeTab === 'overview' ? overviewView(data,overview.data ?? data) : tokenView(activeTab,data)));
 }
 
 function tokenView(tab: string, data: TokenData): HTMLElement[] {
+  const totalCost = data.Models.reduce((sum,m)=>sum+m.Cost,0);
   if (tab === 'models') return data.Models.map(model=>{
     const row = element('section','token-model');
     const heading = element('header');
     heading.append(element('h4','',model.Model),
-      element('strong','',model.Cost > 0 ? money.format(model.Cost) : 'no price'));
+      element('strong','',model.Cost > 0 ? money.format(model.Cost)+' · '+percent(model.Cost,totalCost) : 'no price'));
     row.append(heading,figures([['Total',modelTokens(model)],['Input',model.Input],['Output',model.Output],
       ['Cache read',model.CacheRead],['Cache write',model.CacheWrite],['Reasoning',model.Reasoning],
-      ['Messages',model.Messages]].map(([label,value])=>[String(label),compactNumber.format(Number(value))])));
+      ['Messages',model.Messages]].map(([label,value])=>[String(label),compactNumber.format(Number(value))])
+      .concat([['Cache reuse',percent(model.CacheRead,model.Input+model.CacheRead+model.CacheWrite)]])));
     return row;
   });
   if (tab === 'activity') {
@@ -711,6 +715,73 @@ function tokenView(tab: string, data: TokenData): HTMLElement[] {
       element('strong','',compactNumber.format(row.Tokens)+' · '+money.format(row.Cost)),bar);
     return line;
   });
+}
+
+const percent = (part: number, whole: number) => whole > 0 ? (part > 0 && 200*part < whole ? '<1' : Math.round(100*part/whole))+'%' : '–';
+const dayKey = (date: Date) => date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');
+const daysAgo = (count: number) => { const date = new Date(); date.setDate(date.getDate()-count); return dayKey(date); };
+
+// Totals and ratios for the chosen period, then trends from the last 30 days.
+function overviewView(data: TokenData, month: TokenData): HTMLElement[] {
+  const total = (pick: (m: TokenModel)=>number) => data.Models.reduce((sum,m)=>sum+pick(m),0);
+  const cost = total(m=>m.Cost), tokens = total(modelTokens), messages = total(m=>m.Messages);
+  const read = total(m=>m.CacheRead);
+  const days = data.Daily.filter(row=>row.Tokens > 0);
+  const stats = element('section','token-model token-stats');
+  stats.append(figures([['Estimated cost',money.format(cost)],['Tokens',compactNumber.format(tokens)],
+    ['Messages',compactNumber.format(messages)],['Cache reuse',percent(read,read+total(m=>m.Input+m.CacheWrite))],
+    ['Cost per active day',days.length ? money.format(cost/days.length) : '–'],
+    ['Cost per message',messages ? money.format(cost/messages) : '–'],
+    ['Cost per 1M tokens',tokens ? money.format(cost*1e6/tokens) : '–'],
+    ['Output share',percent(total(m=>m.Output+m.Reasoning),tokens)]]));
+
+  const byDay = new Map(month.Daily.map(row=>[row.Name,row]));
+  const last = Array.from({length:30},(_,index)=>{
+    const name = daysAgo(29-index);
+    return byDay.get(name) ?? {Name:name,Tokens:0,Cost:0,Messages:0};
+  });
+  const most = Math.max(...last.map(row=>row.Cost));
+  const chart = element('section','token-model token-chart');
+  const bars = element('div','token-columns');
+  bars.setAttribute('role','img');
+  bars.setAttribute('aria-label','Estimated cost per day over the last 30 days, highest '+money.format(most));
+  bars.append(...last.map(row=>{
+    const column = element('i');
+    column.style.height = (most > 0 ? 100*row.Cost/most : 0)+'%';
+    column.title = rowName('daily',row.Name)+': '+money.format(row.Cost)+' · '+compactNumber.format(row.Tokens)+' tokens';
+    return column;
+  }));
+  const axis = element('p','token-axis');
+  axis.append(element('span','',rowName('daily',last[0].Name)),element('span','','Today'));
+  chart.append(element('h4','','Cost per day, last 30 days'),bars,axis);
+
+  const highlights: string[][] = [];
+  const top = [...data.Models].sort((a,b)=>b.Cost-a.Cost)[0];
+  if (top?.Cost > 0) highlights.push(['Top model',top.Model+' · '+percent(top.Cost,cost)+' of cost']);
+  const project = data.Projects.filter(row=>row.Name !== 'Unknown folder').sort((a,b)=>b.Cost-a.Cost || b.Tokens-a.Tokens)[0];
+  if (project) highlights.push(['Top project',project.Name+' · '+money.format(project.Cost)]);
+  const busiest = [...days].sort((a,b)=>b.Cost-a.Cost)[0];
+  if (busiest) highlights.push(['Busiest day',rowName('daily',busiest.Name)+' · '+money.format(busiest.Cost)]);
+  const hour = [...data.Hours].sort((a,b)=>b.Tokens-a.Tokens)[0];
+  if (hour) highlights.push(['Peak hour',hour.Name+' · '+percent(hour.Tokens,data.Hours.reduce((sum,row)=>sum+row.Tokens,0))+' of tokens']);
+  const week = last.slice(-7).reduce((sum,row)=>sum+row.Cost,0);
+  const before = last.slice(-14,-7).reduce((sum,row)=>sum+row.Cost,0);
+  if (before > 0) {
+    const change = Math.round(100*(week-before)/before);
+    highlights.push(['Last 7 days',money.format(week)+' · '+(change > 0 ? 'up '+change+'%' : change < 0 ? 'down '+-change+'%' : 'no change')+' on the 7 before']);
+  }
+  const now = new Date();
+  const current = month.Months.find(row=>row.Name === dayKey(now).slice(0,7));
+  if (current && current.Cost > 0) {
+    const length = new Date(now.getFullYear(),now.getMonth()+1,0).getDate();
+    highlights.push(['This month',money.format(current.Cost)+' so far · about '+money.format(current.Cost*length/now.getDate())+' at this pace']);
+  }
+  let streak = 0;
+  for (let index = last[29].Tokens > 0 ? 29 : 28; index >= 0 && last[index].Tokens > 0; index--) streak++;
+  if (streak > 1) highlights.push(['Streak',(streak === 30 ? '30 or more' : streak)+' days in a row']);
+  const box = element('section','token-model token-highlights');
+  box.append(figures(highlights));
+  return highlights.length ? [stats,chart,box] : [stats,chart];
 }
 
 function figures(items: string[][]) {
@@ -811,6 +882,18 @@ async function showDetailsWindow() {
     void keepOnTop(on);
   });
   details.addEventListener('close',exit);
+  const grip = byId('resize-details');
+  grip.hidden = false;
+  grip.addEventListener('pointerdown',event=>{ if (event.button === 0) void native.startResizeDragging('SouthEast'); });
+  // The size chosen by the user comes back the next time the window is made.
+  const [width,height] = (localStorage.getItem('quota-details-size') ?? '').split('x').map(Number);
+  if (width >= 360 && height >= 340) {
+    await native.setSize(new LogicalSize(Math.min(width,screen.availWidth),Math.min(height,screen.availHeight)));
+    await native.center();
+  }
+  window.addEventListener('resize',()=>{
+    if (innerWidth >= 360 && innerHeight >= 340) localStorage.setItem('quota-details-size',innerWidth+'x'+innerHeight);
+  });
   preferences = await invoke<Preferences>('load_preferences');
   applyStyle(themes.find(item=>item.name === preferences.style) ?? theme);
   const stored = localStorage.getItem('quota-details-pin');
@@ -824,7 +907,8 @@ async function showDetailsWindow() {
     const status = byId('details-refresh-status');
     status.textContent = payload.busy ? 'Refreshing usage…' : status.textContent && 'Usage refreshed.';
     status.hidden = !payload.busy && !status.textContent;
-    detailsRefresh.setAttribute('aria-disabled',String(payload.busy));
+    detailsRefresh.disabled = payload.busy;
+    detailsRefresh.classList.toggle('busy',payload.busy);
     busy = payload.busy;
     applyStyle(themes.find(item=>item.name === payload.style) ?? theme);
   });
@@ -843,7 +927,6 @@ async function showDetailsWindow() {
 }
 
 byId('dismiss-details').addEventListener('click',()=>details.close());
-byId('details-sign-in').addEventListener('click',()=>{ if (detailName) void signInToProvider(detailName); });
 detailsRefresh.addEventListener('click',()=>{ if (!busy) void refreshUsage(true); });
 details.addEventListener('close',()=>{
   if (details.open || detailsWindow) return;
@@ -929,7 +1012,8 @@ async function refreshUsage(fresh = false) {
   }
   busy = true;
   const detailStatus = byId('details-refresh-status');
-  detailsRefresh.setAttribute('aria-disabled','true');
+  detailsRefresh.disabled = true;
+  detailsRefresh.classList.add('busy');
   detailStatus.textContent = 'Refreshing usage…';
   detailStatus.hidden = !details.open;
   detailStatus.classList.remove('error');
@@ -957,7 +1041,8 @@ async function refreshUsage(fresh = false) {
     refresh.disabled = false;
     refresh.classList.remove('busy');
     refresh.removeAttribute('aria-busy');
-    detailsRefresh.removeAttribute('aria-disabled');
+    detailsRefresh.disabled = false;
+    detailsRefresh.classList.remove('busy');
     busy = false;
     share();
     if (freshPending) {

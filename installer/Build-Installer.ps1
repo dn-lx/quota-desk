@@ -2,7 +2,7 @@
     [Parameter(Mandatory)][string]$MakeNsis,
     [Parameter(Mandatory)][string]$WebViewBootstrapper,
     [Parameter(Mandatory)][string]$NodeDistribution,
-    [string]$Version = '0.3.1',
+    [string]$Version = '0.4.0',
     [switch]$TestIdentity,
     [switch]$Sign
 )
@@ -28,10 +28,13 @@ $libraries = Join-Path $stage 'scripts/lib'
 $iconDir = Join-Path $widget 'tauri/src-tauri/icons'
 $null = New-Item -ItemType Directory -Force $widget,$tauri,$runtime,$libraries,$iconDir
 $scripts = @('Launch.ps1','Settings.ps1','Settings.xaml','Companion.ps1','Companion.cs',
-    'QuotaTools.ps1','Open-ProviderSignIn.ps1','read.ps1','tokens.ps1','update.ps1','quota.ps1','providers.json','provider-sign-in.json','themes.json')
+    'QuotaTools.ps1','Open-ProviderSignIn.ps1','read.ps1','tokens.ps1','update.ps1','startup.ps1','quota.ps1','providers.json','provider-sign-in.json','themes.json')
 foreach ($file in $scripts) { Copy-Item -LiteralPath (Join-Path $root "widget/$file") -Destination $widget }
 Copy-Item -LiteralPath "$root/widget/logos" -Destination $widget -Recurse
 Copy-Item -LiteralPath "$root/widget/tauri/src-tauri/icons/icon.ico" -Destination $iconDir
+# A new file name for each version, so Windows cannot show a cached icon on the shortcuts.
+$null = New-Item -ItemType Directory -Force (Join-Path $stage 'icons')
+Copy-Item -LiteralPath "$root/widget/tauri/src-tauri/icons/icon.ico" -Destination (Join-Path $stage "icons/QuotaDesk-$Version.ico")
 Copy-Item -LiteralPath "$root/scripts/lib/orchestra.ps1" -Destination $libraries
 $null = New-Item -ItemType File -Path (Join-Path $widget 'installed.marker')
 Set-Content -LiteralPath (Join-Path $widget 'version.txt') -Value $Version -Encoding ASCII

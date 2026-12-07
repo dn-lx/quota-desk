@@ -207,9 +207,9 @@ async fn open_details(app: AppHandle, provider: String) -> Result<(), String> {
         window.set_focus().map_err(|error| error.to_string())?;
         return app.emit_to("details", "quota-show", provider).map_err(|error| error.to_string());
     }
-    let (width, height) = app.primary_monitor().ok().flatten().map_or((460.0, 820.0), |monitor| {
+    let (width, height) = app.primary_monitor().ok().flatten().map_or((720.0, 820.0), |monitor| {
         let area = monitor.work_area().size.to_logical::<f64>(monitor.scale_factor());
-        ((area.width - 24.0).clamp(360.0, 460.0), (area.height - 48.0).clamp(340.0, 860.0))
+        ((area.width - 24.0).clamp(360.0, 720.0), (area.height - 48.0).clamp(340.0, 860.0))
     });
     let pinned = app.get_webview_window("main").is_some_and(|main| main.is_always_on_top().unwrap_or(false));
     let url = format!("index.html?view=details&provider={provider}");
@@ -219,7 +219,9 @@ async fn open_details(app: AppHandle, provider: String) -> Result<(), String> {
         .decorations(false)
         .transparent(true)
         .shadow(false)
-        .resizable(false)
+        .resizable(true)
+        .min_inner_size(360.0, 340.0)
+        .maximizable(false)
         .always_on_top(pinned)
         .skip_taskbar(true)
         .center()

@@ -325,6 +325,17 @@
                                 </CheckBox>
                             </StackPanel>
                         </Border>
+                        <TextBlock Text="Startup" Style="{StaticResource Heading}" Margin="0,4,0,10"/>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                            <CheckBox x:Name="StartWithWindows" Style="{StaticResource Provider}" Uid="last"
+                                      AutomationProperties.Name="Start with Windows"
+                                      AutomationProperties.HelpText="Opens Quota Desk when you sign in to Windows.">
+                                <StackPanel>
+                                    <TextBlock Text="Start with Windows"/>
+                                    <TextBlock Text="Opens Quota Desk when you sign in to Windows." Style="{StaticResource SmallHint}"/>
+                                </StackPanel>
+                            </CheckBox>
+                        </Border>
                         <TextBlock Text="Updates" Style="{StaticResource Heading}" Margin="0,4,0,10"/>
                         <Border Style="{StaticResource Card}" Margin="0,0,0,12">
                             <CheckBox x:Name="AutoUpdate" Style="{StaticResource Provider}" Uid="last"

@@ -88,3 +88,21 @@ try {
     Assert-Widget (!(Test-Checksum $file 'not a checksum')) 'A malformed checksum is refused'
 } finally { Remove-Item -LiteralPath $file -Force }
 'Update checks passed.'
+
+$testKey = 'HKCU:\Software\QuotaDeskStartupTest'
+try {
+    . "$PSScriptRoot/startup.ps1" -Key $testKey
+    if (Get-Startup) { throw 'Startup must default to off.' }
+    Set-Startup $true 'C:\Apps\Quota Desk.exe'
+    if (!(Get-Startup) -or (Get-ItemProperty "$testKey\Run").'Quota Desk' -ne '"C:\Apps\Quota Desk.exe"') { throw 'Startup was not added.' }
+    $null = New-Item -Path "$testKey\Explorer\StartupApproved\Run" -Force
+    $null = New-ItemProperty -Path "$testKey\Explorer\StartupApproved\Run" -Name 'Quota Desk' -Value ([byte[]](3,0,0,0)) -PropertyType Binary
+    if (Get-Startup) { throw 'A Task Manager veto was ignored.' }
+    Set-Startup $true 'C:\Apps\Quota Desk.exe'
+    if (!(Get-Startup)) { throw 'Turning startup on did not clear the veto.' }
+    Set-Startup $false
+    if (Get-Startup) { throw 'Startup was not removed.' }
+} finally {
+    Remove-Item -Path $testKey -Recurse -Force -ErrorAction SilentlyContinue
+}
+Write-Output 'Startup checks passed.'

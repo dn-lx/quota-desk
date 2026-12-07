@@ -6,6 +6,7 @@ Unicode true
 !ifndef PRODUCT
   !define PRODUCT "Quota Desk"
 !endif
+!define APPICON "$INSTDIR\icons\QuotaDesk-${VERSION}.ico"
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT}"
 Name "${PRODUCT}"
 OutFile "${OUTPUT}"
@@ -95,6 +96,7 @@ Section "Quota Desk" MainFiles
   RMDir /r "$INSTDIR\editions\winui"
   RMDir /r "$INSTDIR\widget\wpf"
   Delete "$INSTDIR\widget\Start-Wpf.ps1"
+  RMDir /r "$INSTDIR\icons"
   SetOverwrite on
   ; NSIS flags a skipped write, including the default Ignore response in silent mode.
   AllowSkipFiles on
@@ -109,15 +111,22 @@ files_copied:
   WriteRegStr HKCU "${UNINSTALL}" "DisplayName" "${PRODUCT}"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNINSTALL}" "InstallLocation" "$INSTDIR"
-  WriteRegStr HKCU "${UNINSTALL}" "DisplayIcon" "$INSTDIR\Quota Desk.exe"
+  WriteRegStr HKCU "${UNINSTALL}" "DisplayIcon" "${APPICON}"
   WriteRegStr HKCU "${UNINSTALL}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${UNINSTALL}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTALL}" "NoRepair" 1
-  CreateShortcut "$SMPROGRAMS\${PRODUCT}.lnk" "$INSTDIR\Quota Desk.exe"
+  Delete "$SMPROGRAMS\${PRODUCT}.lnk"
+  CreateShortcut "$SMPROGRAMS\${PRODUCT}.lnk" "$INSTDIR\Quota Desk.exe" "" "${APPICON}"
+  ; Shortcuts the user already has are rewritten so they drop the previous icon.
+  IfFileExists "$DESKTOP\${PRODUCT}.lnk" 0 +2
+  CreateShortcut "$DESKTOP\${PRODUCT}.lnk" "$INSTDIR\Quota Desk.exe" "" "${APPICON}"
+  IfFileExists "$QUICKLAUNCH\User Pinned\TaskBar\${PRODUCT}.lnk" 0 +2
+  CreateShortcut "$QUICKLAUNCH\User Pinned\TaskBar\${PRODUCT}.lnk" "$INSTDIR\Quota Desk.exe" "" "${APPICON}"
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 SectionEnd
 
 Section /o "Desktop shortcut"
-  CreateShortcut "$DESKTOP\${PRODUCT}.lnk" "$INSTDIR\Quota Desk.exe"
+  CreateShortcut "$DESKTOP\${PRODUCT}.lnk" "$INSTDIR\Quota Desk.exe" "" "${APPICON}"
 SectionEnd
 
 Section "Uninstall"
@@ -127,6 +136,8 @@ Section "Uninstall"
   Delete "$DESKTOP\${PRODUCT}.lnk"
   Delete "$SMPROGRAMS\${PRODUCT}.lnk"
   DeleteRegKey HKCU "${UNINSTALL}"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCT}"
+  RMDir /r "$INSTDIR\icons"
   RMDir /r "$INSTDIR\widget"
   RMDir /r "$INSTDIR\editions"
   RMDir /r "$INSTDIR\scripts"

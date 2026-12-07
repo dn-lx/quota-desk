@@ -148,8 +148,8 @@ try {
   assert.ok(await details.locator('#details-scroll').evaluate(e=>e.scrollHeight>e.clientHeight));
   const tabStrip = details.getByRole('tablist');
   await tabStrip.getByRole('tab',{name:'Months'}).waitFor();
-  assert.deepEqual(await tabStrip.getByRole('tab').allTextContents(),['Quota','Models','Daily','Hours','Projects','Activity','Months']);
-  for (const [tab,text] of [['Models','preview-model'],['Daily',/Wed,? 2 Dec/],['Hours','14:00'],['Projects','preview-project'],['Activity','Longest stretch'],['Months','December 2026']]) {
+  assert.deepEqual(await tabStrip.getByRole('tab').allTextContents(),['Quota','Overview','Models','Daily','Hours','Projects','Activity','Months']);
+  for (const [tab,text] of [['Overview','Cost per message'],['Models','preview-model'],['Daily',/Wed,? 2 Dec/],['Hours','14:00'],['Projects','preview-project'],['Activity','Longest stretch'],['Months','December 2026']]) {
     await tabStrip.getByRole('tab',{name:tab}).click();
     assert.equal(await details.locator('#token-view').getByText(text).count(),1,tab);
     assert.equal(await details.locator('#details-quota-panel').isVisible(),false,tab);
@@ -157,7 +157,7 @@ try {
   }
   await tabStrip.getByRole('tab',{name:'Quota'}).click();
   assert.equal(await details.locator('#details-tokens').isVisible(),false);
-  await details.getByRole('button',{name:'Refresh now',exact:true}).click();
+  await details.getByRole('button',{name:'Refresh usage',exact:true}).click();
   assert.equal(await details.getByText('Usage refreshed.',{exact:true}).count(),1);
   await page.keyboard.press('Escape');
   assert.equal(await details.isVisible(),false);
@@ -207,8 +207,7 @@ try {
   for (const [name,id] of Object.entries(catalog)) {
     await page.getByRole('button',{name:name+' subscription details',exact:true}).click();
     const subscription = page.getByRole('dialog',{name:name+' subscription details',exact:true});
-    await subscription.getByRole('button',{name:'Sign in to '+name,exact:true}).press('Enter');
-    assert.equal(await page.evaluate(()=>window.openedSignIn),signIns[id].url);
+    assert.equal(await subscription.getByRole('button',{name:/^Sign in/}).count(),0,name);
     await page.keyboard.press('Escape');
     if (!['codex','claude','agy','copilot'].includes(id)) {
       await page.getByRole('button',{name:'Sign in to '+name,exact:true}).click();
