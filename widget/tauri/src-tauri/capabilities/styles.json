@@ -1,5 +1,5 @@
 {
   "identifier": "quota-styles",
   "windows": ["styles"],
-  "permissions": ["core:window:allow-close", "core:window:allow-minimize", "core:window:allow-start-dragging"]
+  "permissions": ["core:window:allow-close", "core:window:allow-start-dragging"]
 }

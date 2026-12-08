@@ -1096,7 +1096,7 @@ async function showStandaloneStyles() {
   const current = themes.find(item=>item.name === prefs.style) ?? theme;
   const target = document.documentElement;
   setTokens(target,resolveTheme(current));
-  // The same header as the widget: mark, title, minimize and close, and it drags the window.
+  // The same header as the widget: mark, title and close, and it drags the window.
   const heading = element('h1','','Styles');
   heading.id = 'style-heading';
   const bar = element('header','masthead');
@@ -1104,13 +1104,7 @@ async function showStandaloneStyles() {
   drag.dataset.tauriDragRegion = 'deep';
   drag.append(document.querySelector('.mark')!.cloneNode(true),heading);
   const tools = element('div','tools');
-  const shrink = element('button');
-  shrink.type = 'button';
-  shrink.innerHTML = icon('minimize');
-  shrink.title = 'Minimize';
-  shrink.setAttribute('aria-label','Minimize styles');
-  shrink.addEventListener('click',()=>{ if (native) void native.minimize(); });
-  tools.append(shrink,byId('dismiss'));
+  tools.append(byId('dismiss'));
   bar.append(drag,tools);
   const hint = stylePanel.querySelector('.gallery-hint')!;
   stylePanel.querySelector('.gallery-header')!.replaceWith(bar,hint);

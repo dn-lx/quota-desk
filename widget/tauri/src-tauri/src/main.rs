@@ -39,7 +39,7 @@ async fn read_tokens(state: State<'_, Widget>, provider: String, period: String)
         return Err("Unknown token report".into());
     }
     let root = state.root.clone();
-    tauri::async_runtime::spawn_blocking(move || run_reader(root, "tokens.ps1", &["-Provider", &provider, "-Period", &period]))
+    tauri::async_runtime::spawn_blocking(move || run_reader(root, "tokens.ps1", &["-Provider", &provider, "-Period", &period], READ_LIMIT))
         .await
         .map_err(|_| "Token reader stopped".to_owned())?
 }
@@ -47,16 +47,21 @@ async fn read_tokens(state: State<'_, Widget>, provider: String, period: String)
 #[tauri::command]
 async fn check_update(state: State<'_, Widget>) -> Result<Value, String> {
     let root = state.root.clone();
-    tauri::async_runtime::spawn_blocking(move || run_reader(root, "update.ps1", &[]))
+    tauri::async_runtime::spawn_blocking(move || run_reader(root, "update.ps1", &[], UPDATE_LIMIT))
         .await
         .map_err(|_| "Update check stopped".to_owned())?
 }
 
 fn fetch(root: PathBuf, fresh: bool) -> Result<Value, String> {
-    run_reader(root, "read.ps1", &["-MaxAgeSeconds", if fresh { "0" } else { "20" }])
+    run_reader(root, "read.ps1", &["-MaxAgeSeconds", if fresh { "0" } else { "20" }], READ_LIMIT)
 }
 
-fn run_reader(root: PathBuf, script: &str, arguments: &[&str]) -> Result<Value, String> {
+// Four providers read one after another, and Antigravity's fresh check alone takes about 20 seconds.
+const READ_LIMIT: Duration = Duration::from_secs(150);
+// The update check downloads the whole installer, about 50 MB, so a slow connection needs longer.
+const UPDATE_LIMIT: Duration = Duration::from_secs(30 * 60);
+
+fn run_reader(root: PathBuf, script: &str, arguments: &[&str], limit: Duration) -> Result<Value, String> {
     let shell = PathBuf::from(std::env::var_os("SystemRoot").ok_or("Windows path unavailable")?)
         .join("System32/WindowsPowerShell/v1.0/powershell.exe");
     let script = root.join(script);
@@ -84,8 +89,7 @@ fn run_reader(root: PathBuf, script: &str, arguments: &[&str]) -> Result<Value, 
             let bytes = read.join().map_err(|_| "Quota reader stopped")?.map_err(|_| "Could not read quota data")?;
             return serde_json::from_slice(&bytes).map_err(|_| "Invalid quota data".into());
         }
-        // Four providers read one after another, and Antigravity's fresh check alone takes about 20 seconds.
-        if started.elapsed() >= Duration::from_secs(150) {
+        if started.elapsed() >= limit {
             if let Some(system) = std::env::var_os("SystemRoot") {
                 let taskkill = PathBuf::from(system).join("System32/taskkill.exe");
                 let _ = Command::new(taskkill)
@@ -175,6 +179,7 @@ async fn open_styles(app: AppHandle) -> Result<(), String> {
     });
     let window = WebviewWindowBuilder::new(&app, "styles", WebviewUrl::App("index.html?view=styles".into()))
         .title("Quota Desk Styles")
+        .skip_taskbar(true)
         .inner_size(width, height)
         .min_inner_size(360.0, 340.0)
         .decorations(false)
