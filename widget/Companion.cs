@@ -66,7 +66,7 @@ namespace QuotaDesk
         private DateTime rebuiltAt;
         private Theme miniTheme;
         private Card[] miniCards;
-        private bool miniLight, miniDirty, taskbarRequested;
+        private bool miniLight, miniDirty, taskbarRequested, stayOpen;
         private double dockHeight;
         private int floatingStyle;
         private Point? dragStart;
@@ -96,7 +96,7 @@ namespace QuotaDesk
                 if (!miniWindow.IsMouseCaptureWithin) FinishDrag();
             };
             var menu = new Forms.ContextMenuStrip();
-            menu.Items.Add("Open Quota Desk", null, (_, __) => OpenMain());
+            menu.Items.Add("Open Quota Desk", null, (_, __) => OpenFromTray());
             miniToggle = new Forms.ToolStripMenuItem("Show mini widget");
             miniToggle.Click += (_, __) => ToggleMini();
             menu.Items.Add(miniToggle);
@@ -111,7 +111,7 @@ namespace QuotaDesk
                 Text = "Quota Desk",
                 ContextMenuStrip = menu
             };
-            tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) OpenMain(); };
+            tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) OpenFromTray(); };
             timer.Tick += (_, __) => { if (!dragStart.HasValue) Update(); };
             dockTimer.Tick += (_, __) => RefreshMini();
             raiseTimer.Tick += (_, __) => WatchRaised();
@@ -509,8 +509,15 @@ namespace QuotaDesk
             return FindWindow("Tauri Window", "Quota Desk");
         }
 
-        private void OpenMain()
+        // From the tray the widget opens like any window: it is never sent back or minimized again.
+        private void OpenFromTray() { Open(true); }
+
+        // From the mini widget it is a glance: it goes back when the user turns elsewhere.
+        private void OpenMain() { Open(false); }
+
+        private void Open(bool stay)
         {
+            stayOpen = stay;
             // A clicked cell would otherwise keep its focus outline on the taskbar.
             if (miniWindow.IsKeyboardFocusWithin)
             {
@@ -542,6 +549,14 @@ namespace QuotaDesk
             if (IsIconic(main)) ShowWindow(main, 9);
             SetWindowPos(main, Topmost, 0, 0, 0, 0, NoMove | NoSize | NoActivate);
             SetForegroundWindow(main);
+            if (stayOpen)
+            {
+                var prefs = Load<Prefs>("position.json");
+                if (prefs == null || !prefs.topmost) SetWindowPos(main, NotTopmost, 0, 0, 0, 0, NoMove | NoSize | NoActivate);
+                raised = IntPtr.Zero;
+                raiseTimer.Stop();
+                return;
+            }
             buttonWasDown = true;
             raiseTimer.Start();
         }
