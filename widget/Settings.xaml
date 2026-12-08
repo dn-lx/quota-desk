@@ -351,8 +351,11 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock x:Name="Status" Margin="0,0,12,0" VerticalAlignment="Center" TextWrapping="Wrap"
-                           AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource CanvasWarning}"/>
+                <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="Status" TextWrapping="Wrap"
+                               AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource CanvasWarning}"/>
+                    <TextBlock x:Name="Version" Style="{StaticResource SmallHint}" Foreground="{DynamicResource CanvasMuted}"/>
+                </StackPanel>
                 <Button Grid.Column="1" x:Name="Cancel" Content="_Cancel" Style="{StaticResource FooterButton}" Margin="0,0,8,0"/>
                 <Button Grid.Column="2" x:Name="Save" Content="_Save and reopen" Style="{StaticResource SaveButton}"/>
             </Grid>

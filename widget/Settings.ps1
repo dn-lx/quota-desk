@@ -187,6 +187,11 @@ $window.FindName('CloseWindow').Add_Click({ $window.Close() })
 $save = $window.FindName('Save')
 $cancel = $window.FindName('Cancel')
 $status = $window.FindName('Status')
+# The installer writes version.txt; a checkout has none.
+$versionFile = "$PSScriptRoot/version.txt"
+$window.FindName('Version').Text = if (Test-Path -LiteralPath $versionFile) {
+    'Version ' + (Get-Content -LiteralPath $versionFile -Raw).Trim()
+} else { 'Development build' }
 $count = $window.FindName('ProviderCount')
 $mini = $window.FindName('ShowMini')
 $taskbar = $window.FindName('ShowTaskbar')
