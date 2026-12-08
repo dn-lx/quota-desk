@@ -306,21 +306,13 @@
                                         <TextBlock Text="Shows provider gauges in a floating strip or on the taskbar." Style="{StaticResource SmallHint}"/>
                                     </StackPanel>
                                 </CheckBox>
-                                <CheckBox x:Name="ShowTaskbar" Style="{StaticResource Provider}"
+                                <CheckBox x:Name="ShowTaskbar" Style="{StaticResource Provider}" Uid="last"
                                           IsEnabled="{Binding IsChecked, ElementName=ShowMini}"
                                           AutomationProperties.Name="Show on the taskbar"
                                           AutomationProperties.HelpText="Places the mini widget at the right end of the taskbar.">
                                     <StackPanel>
                                         <TextBlock Text="Show on the taskbar"/>
                                         <TextBlock Text="Places the mini widget at the right end of the taskbar." Style="{StaticResource SmallHint}"/>
-                                    </StackPanel>
-                                </CheckBox>
-                                <CheckBox x:Name="ShowTray" Style="{StaticResource Provider}" Uid="last"
-                                          AutomationProperties.Name="System tray icon"
-                                          AutomationProperties.HelpText="Open the compact usage panel from the notification area.">
-                                    <StackPanel>
-                                        <TextBlock Text="System tray icon"/>
-                                        <TextBlock Text="Open the compact usage panel from the notification area." Style="{StaticResource SmallHint}"/>
                                     </StackPanel>
                                 </CheckBox>
                             </StackPanel>

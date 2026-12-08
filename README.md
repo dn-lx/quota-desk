@@ -36,7 +36,7 @@ Turn these on in **Settings → Desktop**.
 | --- | --- |
 | **Mini widget**: floats anywhere on screen. Drag it from any point. | <img src="docs/images/mini.png" width="272" alt="Floating mini widget with one usage ring per provider"> |
 | **Show on the taskbar**: places the mini widget at the right end of the taskbar, next to the clock area. | <img src="docs/images/taskbar.png" width="249" alt="Mini widget in its taskbar form"> |
-| **System tray icon**: opens a compact panel from the notification area. | <img src="docs/images/tray.png" width="320" alt="Tray panel listing each provider with its usage and reset countdown"> |
+| **System tray icon**: always in the notification area. Click it to open Quota Desk. | |
 
 These views show each provider's weekly quota (the highest one when there are several), or its highest-used quota when it has no weekly limit. Hover over a gauge or focus it with the keyboard to see every reported limit and reset countdown.
 
@@ -65,7 +65,7 @@ To pin it, search for **Quota Desk** in Start, right-click the app and select **
 
 ## Setup for developers
 
-Windows PowerShell 5.1 and .NET Framework provide WPF for Settings, the mini widget and the tray panel from a fresh checkout. Install quota-axi and, for direct Antigravity readings, agy. Existing Orchestra tool directories and PATH are supported.
+Windows PowerShell 5.1 and .NET Framework provide WPF for Settings, the mini widget and the tray icon from a fresh checkout. Install quota-axi and, for direct Antigravity readings, agy. Existing Orchestra tool directories and PATH are supported.
 
 For the widget, install Node.js, Rust, Microsoft C++ Build Tools and WebView2. Run `npm ci` in `widget/tauri`, then run [Publish-Tauri.ps1](widget/Publish-Tauri.ps1) from the repository root. Native builds are stored locally under `.orchestra`. See the [installer build guide](installer/README.md) to create and publish a release.
 

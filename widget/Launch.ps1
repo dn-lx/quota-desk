@@ -24,9 +24,5 @@ if (!$Interface) {
 $app = Get-QuotaDeskInterfacePath 'tauri'
 if (!$app) { throw 'The Quota Desk widget is missing. Reinstall Quota Desk.' }
 Start-Process -FilePath $app -ArgumentList ('"{0}"' -f $PSScriptRoot) -WindowStyle Hidden
-try {
-  $views = Get-Content -LiteralPath (Join-Path $folder 'view-options.json') -Raw | ConvertFrom-Json
-  if ($views.mini -or $views.tray) {
-    Start-Process -FilePath $powershell -ArgumentList ('-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}"' -f "$PSScriptRoot/Companion.ps1") -WindowStyle Hidden
-  }
-} catch {}
+# The companion owns the tray icon, so it always runs.
+Start-Process -FilePath $powershell -ArgumentList ('-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}"' -f "$PSScriptRoot/Companion.ps1") -WindowStyle Hidden
