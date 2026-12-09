@@ -441,6 +441,57 @@ dialog::backdrop { background: transparent; }
 .token-columns { display: flex; align-items: flex-end; gap: 2px; height: 72px; border-bottom: 1px solid var(--hairline); }
 .token-columns i { flex: 1; min-height: 1px; border-radius: 2px 2px 0 0; background: var(--provider, var(--accent)); }
 .token-axis { display: flex; justify-content: space-between; color: var(--muted); font-size: 10.5px; }
+.token-model > h4 { color: var(--muted); font-weight: 600; font-size: 11.5px; letter-spacing: .02em; }
+
+/* Five tones of the provider's colour, so parts of one bar can be told apart in every theme. */
+.tone-0 { --tone: var(--provider, var(--accent)); }
+.tone-1 { --tone: color-mix(in srgb, var(--provider, var(--accent)) 38%, var(--ink)); }
+.tone-2 { --tone: color-mix(in srgb, var(--provider, var(--accent)) 62%, var(--card)); }
+.tone-3 { --tone: color-mix(in srgb, var(--provider, var(--accent)) 32%, var(--card)); }
+.tone-4 { --tone: color-mix(in srgb, var(--ink) 52%, var(--card)); }
+i[class*=tone-] { background: var(--tone); }
+
+.token-hero { gap: 2px; background: linear-gradient(160deg, color-mix(in srgb, var(--provider, var(--accent)) 12%, var(--card)), var(--card) 70%); }
+.hero-label { color: var(--muted); font-size: 11.5px; }
+.hero-number { font: 700 30px/1.15 var(--display); letter-spacing: -.02em; }
+.hero-detail { color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
+.chips li { padding: 2px 9px; border: 1px solid var(--hairline); border-radius: 999px; font-size: 11.5px; }
+.chips li.up { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.chips li.down { border-color: color-mix(in srgb, var(--provider, var(--accent)) 55%, transparent); }
+
+.segments { display: grid; gap: 7px; }
+.segment-bar { display: flex; gap: 2px; height: 12px; border-radius: 6px; overflow: hidden; }
+.segment-bar i { flex: 1 1 0; min-width: 3px; }
+.segment-legend { display: flex; flex-wrap: wrap; gap: 3px 14px; margin: 0; padding: 0; list-style: none; font-size: 11.5px; }
+.segment-legend li { display: flex; align-items: center; gap: 5px; }
+.segment-legend li i { flex: none; width: 9px; height: 9px; border-radius: 2px; }
+.segment-legend strong { font-weight: 650; }
+.saving-line { margin: 0; }
+
+.token-columns.stacked .column { flex: 1; display: flex; flex-direction: column-reverse; gap: 1px; min-height: 1px; overflow: hidden; border-radius: 2px 2px 0 0; }
+.token-columns.stacked .column i { flex: 1 1 0; min-height: 1px; border-radius: 0; }
+
+.token-insights { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.token-insights li { position: relative; padding-left: 14px; }
+.token-insights li::before { content: ''; position: absolute; left: 0; top: .55em; width: 6px; height: 6px; border-radius: 50%; background: var(--provider, var(--accent)); }
+
+.heat-grid { display: grid; grid-template-columns: 2.6em repeat(24, minmax(0, 1fr)); gap: 2px; align-items: center; }
+.heat-grid i { height: 14px; border-radius: 2px; background: color-mix(in srgb, var(--provider, var(--accent)) calc(var(--v) * 100%), var(--hairline)); }
+.heat-day, .heat-hour { color: var(--muted); font-size: 10.5px; }
+
+.details-trend { display: grid; gap: 3px; padding-top: 6px; border-top: 1px solid var(--hairline); }
+.trend-title, .trend-note { margin: 0; color: var(--muted); font-size: 11px; }
+.trend-chart { width: 100%; height: 52px; overflow: visible; }
+.trend-line { fill: none; stroke: var(--provider, var(--accent)); stroke-width: 1.6; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.trend-area { fill: color-mix(in srgb, var(--provider, var(--accent)) 14%, transparent); stroke: none; }
+.trend-guide { stroke: var(--warn); stroke-width: 1; stroke-dasharray: 3 3; opacity: .55; vector-effect: non-scaling-stroke; }
+
+.details-health { display: flex; align-items: center; gap: 6px; }
+.details-health .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #2f9e5b; }
+.details-health.incident { color: var(--warn); font-weight: 650; }
+.details-health.incident .dot { background: var(--warn); }
+.details-incident { padding-left: 14px; }
 #resize-details { position: absolute; right: 2px; bottom: 2px; width: 14px; height: 14px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, var(--edge) 50% 60%, transparent 60% 75%, var(--edge) 75% 85%, transparent 85%); }
 #resize-details[hidden] { display: none; }
 #details-scroll { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }

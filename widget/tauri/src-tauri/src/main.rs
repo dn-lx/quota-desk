@@ -44,6 +44,30 @@ async fn read_tokens(state: State<'_, Widget>, provider: String, period: String)
         .map_err(|_| "Token reader stopped".to_owned())?
 }
 
+// Whether the providers' status pages report an incident: plain public reads, nothing about the user is sent.
+#[tauri::command]
+async fn read_status(state: State<'_, Widget>) -> Result<Value, String> {
+    let root = state.root.clone();
+    tauri::async_runtime::spawn_blocking(move || run_reader(root, "status.ps1", &[], READ_LIMIT))
+        .await
+        .map_err(|_| "Status reader stopped".to_owned())?
+}
+
+// The last 30 days of quota readings that read.ps1 keeps beside the preferences, one line per change.
+#[tauri::command]
+fn read_history(state: State<'_, Widget>) -> Value {
+    let path = state.preferences.with_file_name("history.jsonl");
+    let Ok(file) = fs::File::open(path) else { return json!([]) };
+    let mut text = String::new();
+    // Past 2 MB only the newest part is wanted; the file is pruned to stay near 1.5 MB.
+    let _ = file.take(2 * 1024 * 1024).read_to_string(&mut text);
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |time| time.as_secs()).saturating_sub(30 * 86400);
+    Value::Array(text.lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|entry| entry["t"].as_u64().is_some_and(|time| time >= since) && entry["p"].is_string() && entry["w"].is_object())
+        .collect())
+}
+
 #[tauri::command]
 async fn check_update(state: State<'_, Widget>) -> Result<Value, String> {
     let root = state.root.clone();
@@ -275,7 +299,7 @@ fn main() {
             }
         })
         .manage(Widget { root, preferences, saving: Mutex::new(()) })
-        .invoke_handler(tauri::generate_handler![read_usage, load_preferences, save_preferences, open_settings, open_styles, change_style, sign_in_provider, open_details, read_tokens, check_update])
+        .invoke_handler(tauri::generate_handler![read_usage, load_preferences, save_preferences, open_settings, open_styles, change_style, sign_in_provider, open_details, read_tokens, check_update, read_status, read_history])
         .run(tauri::generate_context!())
         .expect("Could not run Quota Desk");
 }

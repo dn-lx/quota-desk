@@ -27,6 +27,8 @@ Setup includes the quota reader and its Node.js runtime. If WebView2 is missing,
 
 Click a subscription to open its details in a window of its own, which you can pin on top. Beside the quota limits it has tabs for tokens and estimated cost per model, day, hour, project and month, and for active time. A tab appears only when there is something to show. These come from the session logs on this computer, read by [TokScale](https://github.com/junhoyeo/tokscale), so they still work when a provider is signed out. Cost is an estimate at API list prices, not what your subscription charges. TokScale downloads public price lists; Quota Desk never signs in to TokScale or submits your usage.
 
+**Overview** leads with what the period cost and whether that is up or down on the week before, then shows what prompt caching saved, where the tokens went, cost per day split by model, and plain sentences on what stands out (top model and project, busiest weekday and hour, cost per working hour). **Hours** adds a week-by-hour heatmap.
+
 An installed copy checks GitHub for a newer release shortly after it starts and every six hours, installs it and restarts. The download is checked against the release's checksum. The builds are not code-signed, so this trusts whoever can publish releases here. To switch it off, open **Settings**, then **Desktop**, and clear **Install updates automatically**.
 ## Mini widget, taskbar and tray
 
@@ -52,6 +54,10 @@ Select a provider in the widget to see its plan, reset times, pace and an estima
 ## Providers and privacy
 
 Quota Desk reads usage through [quota-axi](https://www.npmjs.com/package/quota-axi) and, for Antigravity, its own command-line tool when installed. Sign-in happens in the provider's app, and the credentials stay with those tools. Additional providers in [providers.json](widget/providers.json) start disabled; enable them in **Settings → Providers**. Missing readings show as unavailable and cached readings as out of date. Usage refreshes every five minutes, and preferences are stored under `%LOCALAPPDATA%/OrchestraWidget`.
+
+**History.** Each reading is also kept for 30 days in `history.jsonl` in that folder, on this computer only. The Quota tab uses it to chart how each limit was used up and where earlier windows ended.
+
+**Provider status.** Every few minutes Quota Desk reads the public status pages of Claude (status.claude.com), OpenAI (status.openai.com) and GitHub (githubstatus.com). An incident shows as a mark on the provider's card and in its details. These are plain page reads: nothing about you or your usage is sent.
 
 ## Run from source
 

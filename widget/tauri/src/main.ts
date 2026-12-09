@@ -289,6 +289,12 @@ function renderProviders() {
     const header = element('header');
     header.append(heading);
     if (stale) header.append(element('span','state','Out of date'));
+    const incident = incidentFor(provider.Name);
+    if (incident) {
+      const chip = element('span','state incident','Incident');
+      chip.title = incident.Description+(incident.Incidents[0] ? ': '+incident.Incidents[0].Name : '');
+      header.append(chip);
+    }
     const first = provider.Windows[0];
     const firstReset = first ? resetTime(first) : undefined;
     const sharedReset = firstReset !== undefined && provider.Windows.length >= 2 &&
@@ -408,6 +414,120 @@ function windowLength(milliseconds: number) {
   return parts.join(' ');
 }
 
+type StatusReport = Record<string,{
+  Indicator: string; Description: string; Page: string;
+  Incidents: {Name: string; Status: string; Impact: string; Updated: string}[]; Affected: string[];
+}>;
+type HistoryLine = { t: number; p: string; w: Record<string,number> };
+let statusReport: StatusReport = {};
+let statusAt = 0;
+let history: HistoryLine[] = [];
+let historyAt = 0;
+const previewStatus: StatusReport = {
+  codex: {Indicator:'minor',Description:'Minor Service Outage',Page:'',Affected:['Codex'],
+    Incidents:[{Name:'Elevated errors in Codex',Status:'investigating',Impact:'minor',Updated:new Date().toISOString()}]},
+  claude: {Indicator:'none',Description:'All Systems Operational',Page:'',Incidents:[],Affected:[]},
+};
+// A saw-tooth like a real one: the 5-hour and weekly figures climb, then fall back at each reset.
+function previewHistory(): HistoryLine[] {
+  const now = Math.floor(Date.now()/1000);
+  const lines: HistoryLine[] = [];
+  for (let step = 0; step < 14*24; step++) {
+    const t = now-(14*24-step)*3600;
+    const session = Math.round(((step*7)%60)*1.4);
+    const weekly = Math.round(((step%168)/168)*92);
+    for (const p of ['Codex / ChatGPT','Claude','GitHub Copilot']) lines.push({t,p,w:{'5-hour session':session,'Weekly':weekly,'Monthly':Math.min(100,weekly/2+10)}});
+  }
+  return lines;
+}
+
+// The provider's own status page: an incident is shown on its card and in its details.
+const incidentFor = (name: string) => {
+  const report = statusReport[providerIds[name]];
+  return report && report.Indicator !== 'none' ? report : undefined;
+};
+async function loadStatus() {
+  if (Date.now()-statusAt < 5*minute) return;
+  statusAt = Date.now();
+  await null; // Never finish inside the render that asked.
+  try {
+    const report = native ? await invoke<StatusReport>('read_status') : previewStatus;
+    if (!report || typeof report !== 'object' || Array.isArray(report)) throw new Error('Invalid status data');
+    statusReport = report;
+  } catch {
+    statusAt = Date.now()-4*minute; // Offline: try again in a minute.
+    return;
+  }
+  if (detailsWindow || details.open) renderDetails();
+  if (!detailsWindow) renderProviders();
+}
+async function loadHistory() {
+  if (Date.now()-historyAt < minute) return;
+  historyAt = Date.now();
+  await null;
+  try {
+    const lines = native ? await invoke<HistoryLine[]>('read_history') : previewHistory();
+    if (!Array.isArray(lines)) throw new Error('Invalid history data');
+    history = lines;
+  } catch {
+    return;
+  }
+  if (detailsWindow || details.open) renderDetails();
+}
+
+const svgNode = (tag: string, attributes: Record<string,string>) => {
+  const node = document.createElementNS('http://www.w3.org/2000/svg',tag);
+  for (const [key,value] of Object.entries(attributes)) node.setAttribute(key,value);
+  return node;
+};
+
+// How this limit has been used lately, and where earlier windows ended: the trend a single reading cannot give.
+function trendFor(name: string, quota: Quota): HTMLElement | undefined {
+  const length = (quota.WindowSeconds ?? 0)*1000;
+  const span = length >= 6*day ? 28*day : length >= day ? 14*day : 3*day;
+  const now = Date.now();
+  const points = history
+    .filter(line=>line.p === name && line.t*1000 >= now-span && typeof line.w[quota.Label] === 'number')
+    .map(line=>({t:line.t*1000,used:line.w[quota.Label]}))
+    .sort((a,b)=>a.t-b.t);
+  const box = element('div','details-trend');
+  if (points.length < 3) {
+    box.append(element('p','trend-note','Recording how this limit is used. A chart appears after a few readings.'));
+    return box;
+  }
+  points.push({t:now,used:quota.Used});
+  const width = 300, height = 52;
+  const x = (time: number) => ((time-(now-span))/span*width).toFixed(1);
+  const y = (used: number) => (height-2-Math.min(100,Math.max(0,used))/100*(height-6)).toFixed(1);
+  let line = 'M'+x(points[0].t)+' '+y(points[0].used);
+  for (const point of points.slice(1)) line += ' H'+x(point.t)+' V'+y(point.used);
+  const chart = svgNode('svg',{viewBox:`0 0 ${width} ${height}`,preserveAspectRatio:'none',role:'img',class:'trend-chart',
+    'aria-label':'Use of '+quota.Label+' over the last '+Math.round(span/day)+' days'});
+  chart.append(svgNode('line',{x1:'0',x2:String(width),y1:y(80),y2:y(80),class:'trend-guide'}),
+    svgNode('path',{d:line+' V'+height+' H'+x(points[0].t)+' Z',class:'trend-area'}),
+    svgNode('path',{d:line,class:'trend-line'}));
+  // A fall of 5 points or more is a reset, so the readings between two falls are one window.
+  const windows: number[][] = [[]];
+  let before = points[0].used;
+  for (const point of points) {
+    if (point.used <= before-5 && windows[windows.length-1].length) windows.push([]);
+    windows[windows.length-1].push(point.used);
+    before = point.used;
+  }
+  // The first run may have begun part-way through a window, so it is left out once there are others.
+  const done = windows.slice(0,-1);
+  const peaks = (done.length > 2 ? done.slice(1) : done).map(values=>Math.max(...values)).slice(-6);
+  box.append(element('p','trend-title','Last '+Math.round(span/day)+' days'),chart);
+  if (peaks.length >= 2) {
+    const sorted = [...peaks].sort((a,b)=>a-b);
+    const typical = sorted[Math.floor(sorted.length/2)];
+    const full = peaks.filter(peak=>peak >= 98).length;
+    box.append(element('p','trend-note','Earlier windows ended at '+peaks.map(peak=>peak+'%').join(', ')+
+      ' · typical '+typical+'%'+(full ? ' · ran out '+full+' of '+peaks.length+' times' : '')));
+  }
+  return box;
+}
+
 function renderDetailQuota(quota: Quota, grouped: boolean) {
   const row = element('section','details-quota');
   const values = element('div','details-values'+(quota.Used>=80?' warn':''));
@@ -478,6 +598,8 @@ function renderDetailQuota(quota: Quota, grouped: boolean) {
     }
   });
   row.append(element(grouped ? 'h4' : 'h3','',quota.Label),values,meter,timing);
+  const trend = detailName ? trendFor(detailName,quota) : undefined;
+  if (trend) row.append(trend);
   return row;
 }
 
@@ -500,6 +622,15 @@ function renderDetails() {
     meta.append(element('p','details-plan',/\bplan$/i.test(plan) ? plan : plan+' plan'));
   }
   meta.append(element('p','',provider.Status === 'Current' ? 'Usage is current' : provider.Status));
+  const health = statusReport[providerIds[provider.Name]];
+  if (health) {
+    const ok = health.Indicator === 'none';
+    const line = element('p','details-health'+(ok ? '' : ' incident'));
+    line.append(element('i','dot'),(ok ? 'Provider status: all systems operational' : 'Provider status: '+health.Description));
+    meta.append(line);
+    for (const item of health.Incidents) meta.append(element('p','details-incident',item.Name+' · '+item.Status));
+    if (!health.Incidents.length && health.Affected.length) meta.append(element('p','details-incident','Affected: '+health.Affected.join(', ')));
+  }
   const checkedAt = Date.parse(provider.RefreshedAt ?? '');
   if (Number.isFinite(checkedAt)) {
     const checked = element('p');
@@ -568,7 +699,10 @@ type TokenModel = {
   Model: string; Input: number; Output: number; CacheRead: number; CacheWrite: number;
   Reasoning: number; Messages: number; Cost: number;
 };
-type UsageRow = { Name: string; Tokens: number; Cost: number; Messages: number };
+type UsageRow = {
+  Name: string; Tokens: number; Cost: number; Messages: number;
+  ActiveMs?: number; Split?: { Model: string; Cost: number }[];
+};
 type Activity = {
   ActiveMs: number; LongestMs: number; Concurrent: number; Sessions: number;
   ActiveDays: number; AveragePerDay: number; BusiestDayCost: number;
@@ -576,6 +710,10 @@ type Activity = {
 type TokenData = {
   Models: TokenModel[]; Daily: UsageRow[]; Hours: UsageRow[]; Projects: UsageRow[]; Months: UsageRow[];
   Activity: Activity | null;
+  // Tokens for each weekday (Monday first) and hour of day: 168 numbers.
+  Heat?: number[];
+  // What the cache reads would have cost as fresh input, less what they cost.
+  CacheSaved?: number;
 };
 type TokenReport = { at: number; data?: TokenData; failed?: boolean };
 const tokenClients = ['codex','claude','agy','copilot','kimi','grok'];
@@ -704,84 +842,210 @@ function tokenView(tab: string, data: TokenData): HTMLElement[] {
   }
   const rows = tab === 'daily' ? data.Daily : tab === 'hours' ? data.Hours : tab === 'projects' ? data.Projects : data.Months;
   const most = Math.max(1,...rows.map(row=>row.Tokens));
-  return rows.map(row=>{
+  const heat = tab === 'hours' && data.Heat?.length === 168 && data.Heat.some(value=>value > 0) ? [heatmap(data.Heat)] : [];
+  return heat.concat(rows.map(row=>{
     const line = element('div','token-row');
     const bar = element('div','token-bar');
     const fill = element('i');
     fill.style.width = (100*row.Tokens/most)+'%';
     bar.append(fill);
-    line.title = compactNumber.format(row.Messages)+' messages';
+    line.title = compactNumber.format(row.Messages)+' messages'+(row.ActiveMs ? ' · '+duration(row.ActiveMs)+' active' : '');
     line.append(element('span','',rowName(tab,row.Name)),
       element('strong','',compactNumber.format(row.Tokens)+' · '+money.format(row.Cost)),bar);
     return line;
-  });
+  }));
 }
 
 const percent = (part: number, whole: number) => whole > 0 ? (part > 0 && 200*part < whole ? '<1' : Math.round(100*part/whole))+'%' : '–';
 const dayKey = (date: Date) => date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');
 const daysAgo = (count: number) => { const date = new Date(); date.setDate(date.getDate()-count); return dayKey(date); };
 
-// Totals and ratios for the chosen period, then trends from the last 30 days.
-function overviewView(data: TokenData, month: TokenData): HTMLElement[] {
-  const total = (pick: (m: TokenModel)=>number) => data.Models.reduce((sum,m)=>sum+pick(m),0);
-  const cost = total(m=>m.Cost), tokens = total(modelTokens), messages = total(m=>m.Messages);
-  const read = total(m=>m.CacheRead);
-  const days = data.Daily.filter(row=>row.Tokens > 0);
-  const stats = element('section','token-model token-stats');
-  stats.append(figures([['Estimated cost',money.format(cost)],['Tokens',compactNumber.format(tokens)],
-    ['Messages',compactNumber.format(messages)],['Cache reuse',percent(read,read+total(m=>m.Input+m.CacheWrite))],
-    ['Cost per active day',days.length ? money.format(cost/days.length) : '–'],
-    ['Cost per message',messages ? money.format(cost/messages) : '–'],
-    ['Cost per 1M tokens',tokens ? money.format(cost*1e6/tokens) : '–'],
-    ['Output share',percent(total(m=>m.Output+m.Reasoning),tokens)]]));
+const weekdayNames = ['Mondays','Tuesdays','Wednesdays','Thursdays','Fridays','Saturdays','Sundays'];
+const periodCaption: Record<string,string> = {today:'today',week:'the last 7 days',month:'the last 30 days'};
 
+// A bar cut into labelled parts. Every part keeps a sliver of width so a small one stays visible.
+function segments(parts: {label: string; value: number; tone: number}[], format: (value: number)=>string) {
+  const total = parts.reduce((sum,part)=>sum+part.value,0);
+  const box = element('div','segments');
+  const bar = element('div','segment-bar');
+  bar.setAttribute('role','img');
+  bar.setAttribute('aria-label',parts.map(part=>part.label+' '+percent(part.value,total)).join(', '));
+  const legend = element('ul','segment-legend');
+  for (const part of parts.filter(item=>item.value > 0)) {
+    const piece = element('i','tone-'+part.tone);
+    piece.style.flexGrow = String(part.value);
+    piece.title = part.label+': '+format(part.value)+' · '+percent(part.value,total);
+    bar.append(piece);
+    const item = element('li');
+    item.append(element('i','tone-'+part.tone),element('span','',part.label),element('strong','',percent(part.value,total)));
+    legend.append(item);
+  }
+  box.append(bar,legend);
+  return box;
+}
+
+// Cost per day, each bar split by model, over the last 30 days.
+function stackedDays(month: TokenData, models: string[]) {
   const byDay = new Map(month.Daily.map(row=>[row.Name,row]));
   const last = Array.from({length:30},(_,index)=>{
     const name = daysAgo(29-index);
     return byDay.get(name) ?? {Name:name,Tokens:0,Cost:0,Messages:0};
   });
-  const most = Math.max(...last.map(row=>row.Cost));
-  const chart = element('section','token-model token-chart');
-  const bars = element('div','token-columns');
+  const most = Math.max(0,...last.map(row=>row.Cost));
+  const bars = element('div','token-columns stacked');
   bars.setAttribute('role','img');
   bars.setAttribute('aria-label','Estimated cost per day over the last 30 days, highest '+money.format(most));
+  const toneOf = (model: string) => Math.min(models.indexOf(model) < 0 ? models.length : models.indexOf(model),models.length);
   bars.append(...last.map(row=>{
-    const column = element('i');
+    const column = element('div','column');
     column.style.height = (most > 0 ? 100*row.Cost/most : 0)+'%';
-    column.title = rowName('daily',row.Name)+': '+money.format(row.Cost)+' · '+compactNumber.format(row.Tokens)+' tokens';
+    const split = row.Split?.length ? row.Split : [{Model:models[0] ?? '',Cost:row.Cost}];
+    const rest = split.filter(part=>!models.includes(part.Model)).reduce((sum,part)=>sum+part.Cost,0);
+    const parts = split.filter(part=>models.includes(part.Model));
+    if (rest > 0) parts.push({Model:'Other',Cost:rest});
+    for (const part of parts) {
+      const piece = element('i','tone-'+toneOf(part.Model));
+      piece.style.flexGrow = String(part.Cost);
+      column.append(piece);
+    }
+    column.title = rowName('daily',row.Name)+': '+money.format(row.Cost)+' · '+compactNumber.format(row.Tokens)+' tokens'+
+      (row.ActiveMs ? ' · '+duration(row.ActiveMs)+' active' : '');
     return column;
   }));
   const axis = element('p','token-axis');
   axis.append(element('span','',rowName('daily',last[0].Name)),element('span','','Today'));
-  chart.append(element('h4','','Cost per day, last 30 days'),bars,axis);
+  const legend = element('ul','segment-legend');
+  const named = models.length < new Set(month.Daily.flatMap(row=>row.Split?.map(part=>part.Model) ?? [])).size ? [...models,'Other'] : models;
+  for (const [index,model] of named.entries()) {
+    const item = element('li');
+    item.append(element('i','tone-'+index),element('span','',model));
+    legend.append(item);
+  }
+  return {bars,axis,legend: models.length > 1 || named.length > 1 ? legend : undefined};
+}
 
-  const highlights: string[][] = [];
-  const top = [...data.Models].sort((a,b)=>b.Cost-a.Cost)[0];
-  if (top?.Cost > 0) highlights.push(['Top model',top.Model+' · '+percent(top.Cost,cost)+' of cost']);
-  const project = data.Projects.filter(row=>row.Name !== 'Unknown folder').sort((a,b)=>b.Cost-a.Cost || b.Tokens-a.Tokens)[0];
-  if (project) highlights.push(['Top project',project.Name+' · '+money.format(project.Cost)]);
-  const busiest = [...days].sort((a,b)=>b.Cost-a.Cost)[0];
-  if (busiest) highlights.push(['Busiest day',rowName('daily',busiest.Name)+' · '+money.format(busiest.Cost)]);
-  const hour = [...data.Hours].sort((a,b)=>b.Tokens-a.Tokens)[0];
-  if (hour) highlights.push(['Peak hour',hour.Name+' · '+percent(hour.Tokens,data.Hours.reduce((sum,row)=>sum+row.Tokens,0))+' of tokens']);
-  const week = last.slice(-7).reduce((sum,row)=>sum+row.Cost,0);
-  const before = last.slice(-14,-7).reduce((sum,row)=>sum+row.Cost,0);
+// Plain sentences first, numbers after: what the usage means, not only what it is.
+function overviewView(data: TokenData, month: TokenData): HTMLElement[] {
+  const total = (pick: (m: TokenModel)=>number) => data.Models.reduce((sum,m)=>sum+pick(m),0);
+  const cost = total(m=>m.Cost), tokens = total(modelTokens), messages = total(m=>m.Messages);
+  const read = total(m=>m.CacheRead);
+  const days = data.Daily.filter(row=>row.Tokens > 0);
+  const now = new Date();
+
+  // The headline: what the period cost, and whether that is more or less than usual.
+  const hero = element('section','token-model token-hero');
+  hero.append(element('p','hero-label','Estimated cost, '+periodCaption[tokenPeriod]),
+    element('strong','hero-number',money.format(cost)),
+    element('p','hero-detail',compactNumber.format(tokens)+' tokens · '+compactNumber.format(messages)+' messages'));
+  const chips = element('ul','chips');
+  const byDay = new Map(month.Daily.map(row=>[row.Name,row]));
+  const costOn = (name: string) => byDay.get(name)?.Cost ?? 0;
+  const week = Array.from({length:7},(_,index)=>costOn(daysAgo(index))).reduce((sum,value)=>sum+value,0);
+  const before = Array.from({length:7},(_,index)=>costOn(daysAgo(index+7))).reduce((sum,value)=>sum+value,0);
   if (before > 0) {
     const change = Math.round(100*(week-before)/before);
-    highlights.push(['Last 7 days',money.format(week)+' · '+(change > 0 ? 'up '+change+'%' : change < 0 ? 'down '+-change+'%' : 'no change')+' on the 7 before']);
+    chips.append(week === 0 ? element('li','down','Nothing in the last 7 days')
+      : element('li',change > 0 ? 'up' : change < 0 ? 'down' : '',
+        (change > 0 ? '▲ ' : change < 0 ? '▼ ' : '')+(change === 0 ? 'Same as' : Math.abs(change)+'% '+(change > 0 ? 'more than' : 'less than'))+' the 7 days before'));
   }
-  const now = new Date();
   const current = month.Months.find(row=>row.Name === dayKey(now).slice(0,7));
   if (current && current.Cost > 0) {
     const length = new Date(now.getFullYear(),now.getMonth()+1,0).getDate();
-    highlights.push(['This month',money.format(current.Cost)+' so far · about '+money.format(current.Cost*length/now.getDate())+' at this pace']);
+    chips.append(element('li','','About '+money.format(current.Cost*length/now.getDate())+' by the end of the month'));
   }
+  if (chips.children.length) hero.append(chips);
+
+  const sections: HTMLElement[] = [hero];
+  const saved = data.CacheSaved ?? 0;
+  if (saved > 0 && cost > 0) {
+    const cache = element('section','token-model token-saving');
+    cache.append(element('h4','','What the cache saved'),
+      element('p','saving-line',`Reusing earlier context saved about ${money.format(saved)}. Without it this would have cost about ${money.format(cost+saved)}.`),
+      segments([{label:'You pay',value:cost,tone:0},{label:'Saved by cache',value:saved,tone:3}],money.format.bind(money)));
+    sections.push(cache);
+  }
+
+  const sent = total(m=>m.Input), written = total(m=>m.CacheWrite), output = total(m=>m.Output), reasoning = total(m=>m.Reasoning);
+  const mix = element('section','token-model');
+  mix.append(element('h4','','Where the tokens went'),
+    segments([{label:'Cache read',value:read,tone:3},{label:'Cache write',value:written,tone:1},{label:'Input',value:sent,tone:2},
+      {label:'Output',value:output,tone:0},{label:'Reasoning',value:reasoning,tone:4}],compactNumber.format.bind(compactNumber)));
+  sections.push(mix);
+
+  const modelCost = new Map<string,number>();
+  for (const row of month.Daily) for (const part of row.Split ?? []) modelCost.set(part.Model,(modelCost.get(part.Model) ?? 0)+part.Cost);
+  const top = [...modelCost.entries()].sort((a,b)=>b[1]-a[1]).slice(0,4).map(([model])=>model);
+  const stack = stackedDays(month,top);
+  const chart = element('section','token-model token-chart');
+  chart.append(element('h4','','Cost per day, last 30 days'),stack.bars,stack.axis);
+  if (stack.legend) chart.append(stack.legend);
+  sections.push(chart);
+
+  const insights: string[] = [];
+  const best = [...data.Models].sort((a,b)=>b.Cost-a.Cost)[0];
+  if (best?.Cost > 0) insights.push(best.Model+' is '+percent(best.Cost,cost)+' of the cost.');
+  const project = data.Projects.filter(row=>row.Name !== 'Unknown folder').sort((a,b)=>b.Cost-a.Cost || b.Tokens-a.Tokens)[0];
+  if (project) insights.push('Most of the work was in '+project.Name+' ('+money.format(project.Cost)+').');
+  const busiest = [...days].sort((a,b)=>b.Cost-a.Cost)[0];
+  if (busiest && days.length > 1) insights.push('Your biggest day was '+rowName('daily',busiest.Name)+', at '+money.format(busiest.Cost)+'.');
+  const heat = data.Heat;
+  if (heat?.length === 168 && heat.some(value=>value > 0)) {
+    const perDay = weekdayNames.map((_,index)=>heat.slice(index*24,index*24+24).reduce((sum,value)=>sum+value,0));
+    const sum = perDay.reduce((a,b)=>a+b,0);
+    const top = perDay.indexOf(Math.max(...perDay));
+    const perHour = Array.from({length:24},(_,hourIndex)=>weekdayNames.reduce((sum2,_n,dayIndex)=>sum2+heat[dayIndex*24+hourIndex],0));
+    const hourIndex = perHour.indexOf(Math.max(...perHour));
+    if (days.length > 2) insights.push(weekdayNames[top]+' are your busiest day ('+percent(perDay[top],sum)+' of tokens).');
+    insights.push('You are most active around '+String(hourIndex).padStart(2,'0')+':00 ('+percent(perHour[hourIndex],sum)+' of tokens).');
+  }
+  const active = data.Daily.reduce((sum,row)=>sum+(row.ActiveMs ?? 0),0);
+  if (active >= 10*minute && cost > 0) insights.push('That is about '+money.format(cost/(active/hour))+' for each hour you were working with it ('+duration(active)+' in all).');
   let streak = 0;
-  for (let index = last[29].Tokens > 0 ? 29 : 28; index >= 0 && last[index].Tokens > 0; index--) streak++;
-  if (streak > 1) highlights.push(['Streak',(streak === 30 ? '30 or more' : streak)+' days in a row']);
-  const box = element('section','token-model token-highlights');
-  box.append(figures(highlights));
-  return highlights.length ? [stats,chart,box] : [stats,chart];
+  for (let index = month.Daily.some(row=>row.Name === daysAgo(0) && row.Tokens > 0) ? 0 : 1; index < 30 && (byDay.get(daysAgo(index))?.Tokens ?? 0) > 0; index++) streak++;
+  if (streak > 1) insights.push('You have used it '+(streak >= 30 ? '30 or more' : streak)+' days in a row.');
+  if (insights.length) {
+    const list = element('ul','token-insights');
+    for (const text of insights) list.append(element('li','',text));
+    const box = element('section','token-model');
+    box.append(element('h4','','What stands out'),list);
+    sections.push(box);
+  }
+
+  const stats = element('section','token-model token-stats');
+  stats.append(element('h4','','The numbers'),figures([['Cache reuse',percent(read,read+sent+written)],
+    ['Cost per active day',days.length ? money.format(cost/days.length) : '–'],
+    ['Cost per message',messages ? money.format(cost/messages) : '–'],
+    ['Cost per 1M tokens',tokens ? money.format(cost*1e6/tokens) : '–'],
+    ['Output share',percent(output+reasoning,tokens)],['Active days',String(days.length)]]));
+  sections.push(stats);
+  return sections;
+}
+
+// Tokens for each weekday and hour: where in the week the usage sits.
+function heatmap(values: number[]) {
+  const most = Math.max(...values);
+  const box = element('section','token-model token-heat');
+  const grid = element('div','heat-grid');
+  grid.setAttribute('role','img');
+  grid.setAttribute('aria-label','Tokens by weekday and hour of day');
+  for (let dayIndex = 0; dayIndex < 7; dayIndex++) {
+    grid.append(element('span','heat-day',weekdayNames[dayIndex].slice(0,3)));
+    for (let hourIndex = 0; hourIndex < 24; hourIndex++) {
+      const value = values[dayIndex*24+hourIndex];
+      const cell = element('i');
+      cell.style.setProperty('--v',String(most > 0 ? Math.sqrt(value/most) : 0));
+      cell.title = weekdayNames[dayIndex].slice(0,-1)+' '+String(hourIndex).padStart(2,'0')+':00 · '+compactNumber.format(value)+' tokens';
+      grid.append(cell);
+    }
+  }
+  grid.append(element('span',''));
+  for (const hourIndex of [0,6,12,18]) {
+    const label = element('span','heat-hour',String(hourIndex).padStart(2,'0'));
+    label.style.gridColumn = String(hourIndex+2)+' / span 6';
+    grid.append(label);
+  }
+  box.append(element('h4','','Week by hour'),grid);
+  return box;
 }
 
 function figures(items: string[][]) {
@@ -808,7 +1072,10 @@ function rowName(tab: string, name: string) {
 
 const previewTokens: TokenData = {
   Models:[{Model:'preview-model',Input:1200000,Output:84000,CacheRead:5600000,CacheWrite:0,Reasoning:12000,Messages:96,Cost:12.5}],
-  Daily:[{Name:'2026-12-02',Tokens:4800000,Cost:8.1,Messages:60},{Name:'2026-12-01',Tokens:2096000,Cost:4.4,Messages:36}],
+  Daily:[{Name:'2026-12-02',Tokens:4800000,Cost:8.1,Messages:60,ActiveMs:5400000,Split:[{Model:'preview-model',Cost:6.3},{Model:'preview-small',Cost:1.8}]},
+    {Name:'2026-12-01',Tokens:2096000,Cost:4.4,Messages:36,ActiveMs:3000000,Split:[{Model:'preview-model',Cost:4.4}]}],
+  Heat:Array.from({length:168},(_,index)=>index%24 >= 9 && index%24 <= 17 && index < 120 ? 50000*((index*7)%11+1) : 0),
+  CacheSaved:31.4,
   Hours:[{Name:'09:00',Tokens:2896000,Cost:5,Messages:40},{Name:'14:00',Tokens:4000000,Cost:7.5,Messages:56}],
   Projects:[{Name:'preview-project',Tokens:6896000,Cost:12.5,Messages:96}],
   Months:[{Name:'2026-12',Tokens:6896000,Cost:12.5,Messages:96}],
@@ -855,6 +1122,8 @@ function openDetails(name: string) {
   activeTab = 'quota';
   tokenShown = '';
   renderDetails();
+  void loadStatus();
+  void loadHistory();
   byId('details-refresh-status').hidden = !busy;
   details.showModal();
   byId('details-scroll').scrollTop = 0;
@@ -911,6 +1180,7 @@ async function showDetailsWindow() {
     detailsRefresh.classList.toggle('busy',payload.busy);
     busy = payload.busy;
     applyStyle(themes.find(item=>item.name === payload.style) ?? theme);
+    void loadHistory();
   });
   await listen<string>('quota-show',({payload})=>{
     detailName = nameOf(payload) ?? detailName;
@@ -921,6 +1191,8 @@ async function showDetailsWindow() {
   });
   details.showModal();
   renderDetails();
+  void loadStatus();
+  void loadHistory();
   window.setInterval(renderTimes,30_000);
   await native.show();
   await emitTo('main','quota-details-ready',null);
@@ -1030,6 +1302,7 @@ async function refreshUsage(fresh = false) {
     showUpdateAge = true;
     status.classList.remove('error');
     renderProviders();
+    void loadStatus();
     detailStatus.textContent = 'Usage refreshed.';
     if (!native && fresh) tell('Last checked '+clock(lastRead));
   } catch {
