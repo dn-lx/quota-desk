@@ -1526,7 +1526,7 @@ async function start() {
   window.setInterval(()=>void refreshUsage(),5*minute);
   if (native) {
     window.setTimeout(()=>void checkForUpdate(),minute/3);
-    window.setInterval(()=>void checkForUpdate(),360*minute);
+    window.setInterval(()=>void checkForUpdate(),hour);
   }
 }
 window.matchMedia?.('(prefers-color-scheme: light)').addEventListener('change',()=>{
