@@ -59,7 +59,7 @@ fn read_history(state: State<'_, Widget>) -> Value {
     let path = state.preferences.with_file_name("history.jsonl");
     let Ok(file) = fs::File::open(path) else { return json!([]) };
     let mut text = String::new();
-    // Past 2 MB only the newest part is wanted; the file is pruned to stay near 1.5 MB.
+    // The file is pruned to stay near 1.5 MB, so this cap is only a safety net.
     let _ = file.take(2 * 1024 * 1024).read_to_string(&mut text);
     let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |time| time.as_secs()).saturating_sub(30 * 86400);
     Value::Array(text.lines()
