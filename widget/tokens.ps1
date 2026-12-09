@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)][ValidateSet('codex','claude','agy','copilot','kimi','grok')][string]$Provider,
-    [ValidateSet('today','week','month')][string]$Period = 'month'
+    [ValidateSet('today','week','month','all')][string]$Period = 'month'
 )
 # Token counts and estimated cost from this computer's session logs, read by TokScale.
 # Only local report commands run here: nothing logs in or submits usage.
@@ -18,6 +18,7 @@ $range = @(switch ($Period) {
     'today' { '--today' }
     'week' { '--week' }
     'month' { '--since', (Get-Date).AddDays(-29).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) }
+    'all' { }
 })
 
 function Read-Report([string[]]$Command) {

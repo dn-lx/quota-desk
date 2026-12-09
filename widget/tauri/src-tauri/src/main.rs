@@ -34,7 +34,7 @@ async fn read_usage(state: State<'_, Widget>, fresh: Option<bool>) -> Result<Val
 #[tauri::command]
 async fn read_tokens(state: State<'_, Widget>, provider: String, period: String) -> Result<Value, String> {
     if !["codex", "claude", "agy", "copilot", "kimi", "grok"].contains(&provider.as_str())
-        || !["today", "week", "month"].contains(&period.as_str())
+        || !["today", "week", "month", "all"].contains(&period.as_str())
     {
         return Err("Unknown token report".into());
     }

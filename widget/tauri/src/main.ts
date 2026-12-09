@@ -861,7 +861,7 @@ const dayKey = (date: Date) => date.getFullYear()+'-'+String(date.getMonth()+1).
 const daysAgo = (count: number) => { const date = new Date(); date.setDate(date.getDate()-count); return dayKey(date); };
 
 const weekdayNames = ['Mondays','Tuesdays','Wednesdays','Thursdays','Fridays','Saturdays','Sundays'];
-const periodCaption: Record<string,string> = {today:'today',week:'the last 7 days',month:'the last 30 days'};
+const periodCaption: Record<string,string> = {today:'today',week:'the last 7 days',month:'the last 30 days',all:'all time'};
 
 // A bar cut into labelled parts. Every part keeps a sliver of width so a small one stays visible.
 function segments(parts: {label: string; value: number; tone: number}[], format: (value: number)=>string) {
