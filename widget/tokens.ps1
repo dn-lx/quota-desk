@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)][ValidateSet('codex','claude','agy','copilot','kimi','grok')][string]$Provider,
-    [ValidateSet('today','week','month')][string]$Period = 'month'
+    [ValidateSet('today','week','month','all')][string]$Period = 'month'
 )
 # Token counts and estimated cost from this computer's session logs, read by TokScale.
 # Only local report commands run here: nothing logs in or submits usage.
@@ -18,6 +18,7 @@ $range = @(switch ($Period) {
     'today' { '--today' }
     'week' { '--week' }
     'month' { '--since', (Get-Date).AddDays(-29).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) }
+    'all' { }
 })
 
 function Read-Report([string[]]$Command) {
@@ -52,6 +53,49 @@ $hourly = Read-Report (@('hourly','--json') + $range)
 $workspaces = Read-Report (@('models','--json','--group-by','workspace,model') + $range)
 $monthly = Read-Report @('monthly','--json')
 
+# Cache reads are billed far below fresh input, so what they would have cost as input shows what the cache saved.
+function Get-CacheSaving($entries) {
+    # Rates change rarely, so each model's two rates are kept for a week instead of asking TokScale every time.
+    $cachePath = Join-Path $env:LOCALAPPDATA 'OrchestraWidget/pricing-cache.json'
+    $rates = @{}
+    try {
+        $stored = Get-Content -LiteralPath $cachePath -Raw | ConvertFrom-Json
+        foreach ($property in $stored.PSObject.Properties) {
+            if (([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - [long]$property.Value.at) -lt 7 * 86400) { $rates[$property.Name] = $property.Value }
+        }
+    } catch {}
+    $changed = $false
+    $saved = [double]0
+    foreach ($entry in @($entries | Where-Object { [long]$_.cacheRead -gt 0 } | Sort-Object cacheRead -Descending | Select-Object -First 4)) {
+        $model = [string]$entry.model
+        if (!$rates.ContainsKey($model)) {
+            $ErrorActionPreference = 'Continue'
+            try {
+                $price = (& $exe pricing $model --json --offline 2>$null) -join "`n" | ConvertFrom-Json
+                $rates[$model] = [pscustomobject]@{
+                    at = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+                    input = [double]$price.allRates.input_cost_per_token
+                    cache = [double]$price.allRates.cache_read_input_token_cost
+                }
+                $changed = $true
+            } catch { continue }
+        }
+        $rate = $rates[$model]
+        if ($rate.input -gt $rate.cache -and $rate.cache -gt 0) { $saved += [long]$entry.cacheRead * ($rate.input - $rate.cache) }
+    }
+    if ($changed) { try { [IO.File]::WriteAllText($cachePath, ($rates | ConvertTo-Json -Compress)) } catch {} }
+    [Math]::Round($saved, 2)
+}
+
+# Tokens by weekday (Monday first) and hour of day, as 168 numbers.
+$heat = New-Object 'long[]' 168
+foreach ($entry in $hourly.entries) {
+    $moment = [datetime]::MinValue
+    if ([datetime]::TryParseExact(([string]$entry.hour).Trim(), 'yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture, 'None', [ref]$moment)) {
+        $heat[(([int]$moment.DayOfWeek + 6) % 7) * 24 + $moment.Hour] += Get-Tokens $entry
+    }
+}
+
 $activity = $null
 if ($graph.timeMetrics.sessionCount) {
     $activity = [ordered]@{
@@ -79,8 +123,16 @@ if ($graph.timeMetrics.sessionCount) {
         }
     })
     Daily = @($graph.contributions | Sort-Object date -Descending | Select-Object -First 31 | ForEach-Object {
-        [ordered]@{ Name = [string]$_.date; Tokens = [long]$_.totals.tokens; Cost = [double]$_.totals.cost; Messages = [long]$_.totals.messages }
+        $split = @($_.clients | Group-Object modelId | ForEach-Object {
+            [ordered]@{ Model = [string]$_.Name; Cost = [double]($_.Group | Measure-Object cost -Sum).Sum }
+        } | Sort-Object { $_.Cost } -Descending)
+        [ordered]@{
+            Name = [string]$_.date; Tokens = [long]$_.totals.tokens; Cost = [double]$_.totals.cost; Messages = [long]$_.totals.messages
+            ActiveMs = [long]$_.activeTimeMs; Split = $split
+        }
     })
+    Heat = @($heat | ForEach-Object { [long]$_ })
+    CacheSaved = Get-CacheSaving $models.entries
     # "2026-12-01 11:00" becomes the hour of day, summed over the period.
     Hours = @(Group-Rows $hourly.entries { param($e) ([string]$e.hour -split ' ')[-1] } | Sort-Object { $_.Name })
     Projects = @(Group-Rows $workspaces.entries { param($e) if ($e.workspaceLabel) { $e.workspaceLabel } else { 'Unknown folder' } } |

@@ -50,10 +50,10 @@ Assert-Companion ($null -eq [QuotaDesk.Companion]::TaskbarPosition($offscreen, $
 
 $legacy = $serializer.Deserialize('{"mini":true,"tray":false}', [QuotaDesk.Companion+Options])
 Assert-Companion (!$legacy.taskbar) 'Older view options must default taskbar placement to off.'
-$options = $serializer.Deserialize('{"mini":true,"tray":true,"taskbar":true}', [QuotaDesk.Companion+Options])
+$options = $serializer.Deserialize('{"mini":true,"taskbar":true}', [QuotaDesk.Companion+Options])
 $options.mini = !$options.mini
 $roundTrip = $serializer.Deserialize($serializer.Serialize($options), [QuotaDesk.Companion+Options])
-Assert-Companion (!$roundTrip.mini -and $roundTrip.tray -and $roundTrip.taskbar) 'Toggling mini must preserve taskbar and tray preferences.'
+Assert-Companion (!$roundTrip.mini -and $roundTrip.taskbar) 'Toggling mini must preserve the taskbar preference.'
 # The raised widget goes back only when the user turns to another program.
 $left = { param($foreground, $pressedOn, $hadFocus) [QuotaDesk.Companion]::LeftWidget(10, 20, $foreground, $pressedOn, $hadFocus) }
 Assert-Companion (!(& $left 10 10 $true)) 'Using the widget must keep it on top.'

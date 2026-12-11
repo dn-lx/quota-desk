@@ -161,9 +161,8 @@ if ([Windows.SystemParameters]::HighContrast) {
         $cardRadius = if ($theme.id -in $sharpThemes) { 5 } elseif ($theme.id -eq 'windows') { 10 } elseif ($theme.id -eq 'gilt') { 6 } else { 12 }
         $window.Resources['CardRadius'] = [Windows.CornerRadius]::new($cardRadius)
         $window.Resources['RowRadius'] = [Windows.CornerRadius]::new([Math]::Max(3, $cardRadius - 4))
-        if ($theme.font -and ([Windows.Media.Fonts]::SystemFontFamilies | Where-Object { $_.Source -eq $theme.font })) {
-            $window.FontFamily = [Windows.Media.FontFamily]::new($theme.font)
-        }
+        # WPF falls back by itself; listing every installed font first slows the window down.
+        if ($theme.font) { $window.FontFamily = [Windows.Media.FontFamily]::new("$($theme.font), Segoe UI") }
         # The same soft accent glow the widget has in its top-left corner.
         $glow = [Windows.Media.RadialGradientBrush]::new(
             [Windows.Media.Color]::FromArgb(41, $accentCol.R, $accentCol.G, $accentCol.B),
@@ -182,15 +181,18 @@ $window.Icon = [Windows.Media.Imaging.BitmapFrame]::Create($iconUri)
 $window.FindName('HeaderMark').Source = [Windows.Media.Imaging.BitmapDecoder]::Create($iconUri, 'None', 'OnLoad').Frames |
     Where-Object PixelWidth -eq 64 | Select-Object -First 1
 $window.FindName('TitleBar').Add_MouseLeftButtonDown({ $window.DragMove() })
-$window.FindName('MinimizeWindow').Add_Click({ $window.WindowState = 'Minimized' })
 $window.FindName('CloseWindow').Add_Click({ $window.Close() })
 $save = $window.FindName('Save')
 $cancel = $window.FindName('Cancel')
 $status = $window.FindName('Status')
+# The installer writes version.txt; a checkout has none.
+$versionFile = "$PSScriptRoot/version.txt"
+$window.FindName('Version').Text = if (Test-Path -LiteralPath $versionFile) {
+    'Version ' + (Get-Content -LiteralPath $versionFile -Raw).Trim()
+} else { 'Development build' }
 $count = $window.FindName('ProviderCount')
 $mini = $window.FindName('ShowMini')
 $taskbar = $window.FindName('ShowTaskbar')
-$tray = $window.FindName('ShowTray')
 $autoUpdate = $window.FindName('AutoUpdate')
 $startWindows = $window.FindName('StartWithWindows')
 . "$PSScriptRoot/startup.ps1"
@@ -204,7 +206,6 @@ if (!$SmokeTest) {
 }
 $mini.IsChecked = [bool]$initialViews.mini
 $taskbar.IsChecked = [bool]$initialViews.taskbar
-$tray.IsChecked = [bool]$initialViews.tray
 $autoUpdate.IsChecked = $initialViews.autoUpdate -ne $false
 $window.FindName('ProviderGuide').Add_Click({
     Start-Process 'https://github.com/kunchenguid/quota-axi#readme'
@@ -216,7 +217,12 @@ if ($FirstRun) {
 $list = $window.FindName('ProviderList')
 $checks = [ordered]@{}
 $connectionLabels = @{}
-$readerTools = if (!$SmokeTest) { Get-QuotaDeskTools }
+# An installed copy bundles its reader, so searching the PC for provider tools is only needed without it.
+$readerTools = if (!$SmokeTest) {
+    if ((Test-Path -LiteralPath $bundledNode) -and (Test-Path -LiteralPath $bundledReader)) {
+        [pscustomobject]@{ Reader = $true }
+    } else { Get-QuotaDeskTools }
+}
 $tileColor = $window.FindResource('Surface').Color
 $logoSide = if ($tileColor.R * 299 + $tileColor.G * 587 + $tileColor.B * 114 -gt 150000) { 'light' } else { 'dark' }
 foreach ($name in $providerNames) {
@@ -330,7 +336,7 @@ function Update-Selection {
     $original = @($providerNames | Where-Object { $_ -in $initialProviders })
     $selectionChanged = ($chosen -join [char]0) -cne ($original -join [char]0)
     $viewsChanged = ($mini.IsChecked -ne [bool]$initialViews.mini) -or
-        ($tray.IsChecked -ne [bool]$initialViews.tray) -or ($taskbar.IsChecked -ne [bool]$initialViews.taskbar) -or
+        ($taskbar.IsChecked -ne [bool]$initialViews.taskbar) -or
         ($autoUpdate.IsChecked -ne ($initialViews.autoUpdate -ne $false)) -or
         ($startWindows.IsChecked -ne $initialStartup)
     $save.IsEnabled = $FirstRun -or $selectionChanged -or $viewsChanged
@@ -347,7 +353,7 @@ foreach ($check in $checks.Values) {
     $check.Add_Checked({ Update-Providers })
     $check.Add_Unchecked({ Update-Providers })
 }
-foreach ($toggle in @($mini, $tray, $taskbar, $autoUpdate, $startWindows)) {
+foreach ($toggle in @($mini, $taskbar, $autoUpdate, $startWindows)) {
     $toggle.Add_Checked({ Update-Selection })
     $toggle.Add_Unchecked({ Update-Selection })
 }
@@ -377,7 +383,7 @@ if ($SmokeTest) {
         if ($tabControl.SelectedIndex -ne $index) { throw "Settings tab $index could not be selected." }
     }
     if ($taskbar.IsChecked -or $taskbar.IsEnabled) { throw 'Taskbar placement must default to off and be disabled with the mini widget off.' }
-    foreach ($toggle in @($mini, $tray, $taskbar, $autoUpdate, $startWindows)) {
+    foreach ($toggle in @($mini, $taskbar, $autoUpdate, $startWindows)) {
         if ($toggle -eq $taskbar) {
             $mini.IsChecked = $true
             if (!$taskbar.IsEnabled) { throw 'Enabling the mini widget did not enable taskbar placement.' }
@@ -432,7 +438,10 @@ if ($FirstRun) {
     Start-Process $shell -ArgumentList ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}"' -f "$PSScriptRoot/read.ps1") -WindowStyle Hidden
 }
 
-Add-Type -TypeDefinition @'
+# Compiled only when needed: it takes about a second.
+function Add-WindowHelper {
+    if ('QuotaDeskSettingsWindow' -as [type]) { return }
+    Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -479,6 +488,7 @@ public static class QuotaDeskSettingsWindow
     }
 }
 '@
+}
 
 $cancel.Add_Click({ $window.Close() })
 $window.Add_PreviewKeyDown({
@@ -494,6 +504,7 @@ $save.Add_Click({
     try {
         $process = if ($WidgetProcessId -gt 0) { Get-Process -Id $WidgetProcessId -ErrorAction SilentlyContinue }
         if ($process) {
+            Add-WindowHelper
             if (!$process.HasExited -and ![QuotaDeskSettingsWindow]::CloseWidget($WidgetProcessId)) {
                 throw 'Could not close the widget. Open Settings from the widget gear and try again.'
             }
@@ -502,7 +513,7 @@ $save.Add_Click({
         # Closing the widget saves its latest position and theme.
         $enabled = @(Get-SelectedProviders) + $unknownProviders
         Save-Selection $enabled
-        Write-Preferences @{ mini = [bool]$mini.IsChecked; tray = [bool]$tray.IsChecked; taskbar = [bool]$taskbar.IsChecked; autoUpdate = [bool]$autoUpdate.IsChecked } $viewPath
+        Write-Preferences @{ mini = [bool]$mini.IsChecked; taskbar = [bool]$taskbar.IsChecked; autoUpdate = [bool]$autoUpdate.IsChecked } $viewPath
         if ($installed -and $startWindows.IsChecked -ne $initialStartup) {
             Set-Startup ([bool]$startWindows.IsChecked) (Join-Path (Split-Path -Parent $PSScriptRoot) 'Quota Desk.exe')
         }
@@ -524,6 +535,7 @@ try {
         $connectionTimer.Start()
         $null = $window.ShowDialog()
     } else {
+        Add-WindowHelper
         [QuotaDeskSettingsWindow]::ShowExisting()
     }
 } finally {

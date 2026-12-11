@@ -27,6 +27,8 @@ Setup includes the quota reader and its Node.js runtime. If WebView2 is missing,
 
 Click a subscription to open its details in a window of its own, which you can pin on top. Beside the quota limits it has tabs for tokens and estimated cost per model, day, hour, project and month, and for active time. A tab appears only when there is something to show. These come from the session logs on this computer, read by [TokScale](https://github.com/junhoyeo/tokscale), so they still work when a provider is signed out. Cost is an estimate at API list prices, not what your subscription charges. TokScale downloads public price lists; Quota Desk never signs in to TokScale or submits your usage.
 
+**Overview** leads with what the period cost and whether that is up or down on the week before, then shows what prompt caching saved, where the tokens went, cost per day split by model, and plain sentences on what stands out (top model and project, busiest weekday and hour, cost per working hour). **Hours** adds a week-by-hour heatmap.
+
 An installed copy checks GitHub for a newer release shortly after it starts and every six hours, installs it and restarts. The download is checked against the release's checksum. The builds are not code-signed, so this trusts whoever can publish releases here. To switch it off, open **Settings**, then **Desktop**, and clear **Install updates automatically**.
 ## Mini widget, taskbar and tray
 
@@ -36,7 +38,7 @@ Turn these on in **Settings → Desktop**.
 | --- | --- |
 | **Mini widget**: floats anywhere on screen. Drag it from any point. | <img src="docs/images/mini.png" width="272" alt="Floating mini widget with one usage ring per provider"> |
 | **Show on the taskbar**: places the mini widget at the right end of the taskbar, next to the clock area. | <img src="docs/images/taskbar.png" width="249" alt="Mini widget in its taskbar form"> |
-| **System tray icon**: opens a compact panel from the notification area. | <img src="docs/images/tray.png" width="320" alt="Tray panel listing each provider with its usage and reset countdown"> |
+| **System tray icon**: always in the notification area. Click it to open Quota Desk. | |
 
 These views show each provider's weekly quota (the highest one when there are several), or its highest-used quota when it has no weekly limit. Hover over a gauge or focus it with the keyboard to see every reported limit and reset countdown.
 
@@ -53,6 +55,10 @@ Select a provider in the widget to see its plan, reset times, pace and an estima
 
 Quota Desk reads usage through [quota-axi](https://www.npmjs.com/package/quota-axi) and, for Antigravity, its own command-line tool when installed. Sign-in happens in the provider's app, and the credentials stay with those tools. Additional providers in [providers.json](widget/providers.json) start disabled; enable them in **Settings → Providers**. Missing readings show as unavailable and cached readings as out of date. Usage refreshes every five minutes, and preferences are stored under `%LOCALAPPDATA%/OrchestraWidget`.
 
+**History.** Each reading is also kept for 30 days in `history.jsonl` in that folder, on this computer only. The Quota tab uses it to chart how each limit was used up and where earlier windows ended.
+
+**Provider status.** Every few minutes Quota Desk reads the public status pages of Claude (status.claude.com), OpenAI (status.openai.com) and GitHub (githubstatus.com). An incident shows as a mark on the provider's card and in its details. These are plain page reads: nothing about you or your usage is sent.
+
 ## Run from source
 
 Open [Launch.cmd](widget/Launch.cmd). To add **Quota Desk** to the desktop and Start menu from the checkout:
@@ -65,7 +71,7 @@ To pin it, search for **Quota Desk** in Start, right-click the app and select **
 
 ## Setup for developers
 
-Windows PowerShell 5.1 and .NET Framework provide WPF for Settings, the mini widget and the tray panel from a fresh checkout. Install quota-axi and, for direct Antigravity readings, agy. Existing Orchestra tool directories and PATH are supported.
+Windows PowerShell 5.1 and .NET Framework provide WPF for Settings, the mini widget and the tray icon from a fresh checkout. Install quota-axi and, for direct Antigravity readings, agy. Existing Orchestra tool directories and PATH are supported.
 
 For the widget, install Node.js, Rust, Microsoft C++ Build Tools and WebView2. Run `npm ci` in `widget/tauri`, then run [Publish-Tauri.ps1](widget/Publish-Tauri.ps1) from the repository root. Native builds are stored locally under `.orchestra`. See the [installer build guide](installer/README.md) to create and publish a release.
 

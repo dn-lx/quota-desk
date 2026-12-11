@@ -16,6 +16,38 @@ function Get-QuotaAge($snapshot) {
     return ([DateTimeOffset]::UtcNow - $attempt).TotalSeconds
 }
 
+function Add-QuotaHistory($folder, $cards) {
+    # Thirty days of readings, so the details can show how each limit was used up. A line is added when
+    # a figure changes and at least every 30 minutes, which keeps the file small.
+    try {
+        $path = Join-Path $folder 'history.jsonl'
+        $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+        $last = @{}
+        if (Test-Path -LiteralPath $path) {
+            foreach ($line in @(Get-Content -LiteralPath $path -Tail 80)) {
+                try { $entry = $line | ConvertFrom-Json; $last[[string]$entry.p] = $entry } catch {}
+            }
+        }
+        $lines = @(foreach ($card in $cards) {
+            if ($card.Status -ne 'Current' -or !$card.Windows) { continue }
+            $values = [ordered]@{}
+            foreach ($window in $card.Windows) { $values[[string]$window.Label] = [int][Math]::Round([double]$window.Used) }
+            $before = $last[[string]$card.Name]
+            if ($before -and ($now - [long]$before.t) -lt 1800 -and
+                ($before.w | ConvertTo-Json -Compress) -eq ($values | ConvertTo-Json -Compress)) { continue }
+            [ordered]@{ t = $now; p = [string]$card.Name; w = $values } | ConvertTo-Json -Compress -Depth 3
+        })
+        if ($lines.Count) { [IO.File]::AppendAllText($path, (($lines -join "`n") + "`n")) }
+        if ((Get-Item -LiteralPath $path).Length -gt 1.5MB) {
+            $since = $now - 30 * 86400
+            $kept = @(Get-Content -LiteralPath $path | Where-Object { $_ -match '"t":(\d+)' -and [long]$Matches[1] -ge $since })
+            $temp = "$path.tmp"
+            [IO.File]::WriteAllText($temp, (($kept -join "`n") + "`n"))
+            Move-Item -LiteralPath $temp -Destination $path -Force
+        }
+    } catch {}
+}
+
 try {
     . "$PSScriptRoot/../scripts/lib/orchestra.ps1"
     . "$PSScriptRoot/quota.ps1"
@@ -62,8 +94,10 @@ try {
         if ((Get-QuotaAge $snapshot) -ge $MaxAgeSeconds) {
             if ((Test-Path -LiteralPath $bundledNode) -and (Test-Path -LiteralPath $bundledReader)) {
                 $reading = Get-QuotaReading @($script:Providers.Keys) $bundledNode $bundledReader
+                $reading = Update-ClaudeReading $reading $bundledNode $bundledReader
             } else {
                 $reading = Get-QuotaReading @($script:Providers.Keys)
+                $reading = Update-ClaudeReading $reading
             }
             $hasReader = $tools.Reader -or ($key -eq 'agy' -and $tools.Antigravity)
             $attemptedAt = [DateTimeOffset]::UtcNow.ToString('o')
@@ -92,6 +126,7 @@ try {
                 if (Test-Path -LiteralPath $cache) { [IO.File]::Replace($temp, $cache, [NullString]::Value) }
                 else { [IO.File]::Move($temp, $cache) }
             } finally { Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue }
+            if ($reading -and $reading.providers) { Add-QuotaHistory $folder $cards }
         }
         ConvertTo-Json -InputObject @($snapshot.Cards) -Depth 5 -Compress
     } finally {

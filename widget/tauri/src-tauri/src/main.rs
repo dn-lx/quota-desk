@@ -34,29 +34,58 @@ async fn read_usage(state: State<'_, Widget>, fresh: Option<bool>) -> Result<Val
 #[tauri::command]
 async fn read_tokens(state: State<'_, Widget>, provider: String, period: String) -> Result<Value, String> {
     if !["codex", "claude", "agy", "copilot", "kimi", "grok"].contains(&provider.as_str())
-        || !["today", "week", "month"].contains(&period.as_str())
+        || !["today", "week", "month", "all"].contains(&period.as_str())
     {
         return Err("Unknown token report".into());
     }
     let root = state.root.clone();
-    tauri::async_runtime::spawn_blocking(move || run_reader(root, "tokens.ps1", &["-Provider", &provider, "-Period", &period]))
+    tauri::async_runtime::spawn_blocking(move || run_reader(root, "tokens.ps1", &["-Provider", &provider, "-Period", &period], READ_LIMIT))
         .await
         .map_err(|_| "Token reader stopped".to_owned())?
+}
+
+// Whether the providers' status pages report an incident: plain public reads, nothing about the user is sent.
+#[tauri::command]
+async fn read_status(state: State<'_, Widget>) -> Result<Value, String> {
+    let root = state.root.clone();
+    tauri::async_runtime::spawn_blocking(move || run_reader(root, "status.ps1", &[], READ_LIMIT))
+        .await
+        .map_err(|_| "Status reader stopped".to_owned())?
+}
+
+// The last 30 days of quota readings that read.ps1 keeps beside the preferences, one line per change.
+#[tauri::command]
+fn read_history(state: State<'_, Widget>) -> Value {
+    let path = state.preferences.with_file_name("history.jsonl");
+    let Ok(file) = fs::File::open(path) else { return json!([]) };
+    let mut text = String::new();
+    // The file is pruned to stay near 1.5 MB, so this cap is only a safety net.
+    let _ = file.take(2 * 1024 * 1024).read_to_string(&mut text);
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |time| time.as_secs()).saturating_sub(30 * 86400);
+    Value::Array(text.lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|entry| entry["t"].as_u64().is_some_and(|time| time >= since) && entry["p"].is_string() && entry["w"].is_object())
+        .collect())
 }
 
 #[tauri::command]
 async fn check_update(state: State<'_, Widget>) -> Result<Value, String> {
     let root = state.root.clone();
-    tauri::async_runtime::spawn_blocking(move || run_reader(root, "update.ps1", &[]))
+    tauri::async_runtime::spawn_blocking(move || run_reader(root, "update.ps1", &[], UPDATE_LIMIT))
         .await
         .map_err(|_| "Update check stopped".to_owned())?
 }
 
 fn fetch(root: PathBuf, fresh: bool) -> Result<Value, String> {
-    run_reader(root, "read.ps1", &["-MaxAgeSeconds", if fresh { "0" } else { "20" }])
+    run_reader(root, "read.ps1", &["-MaxAgeSeconds", if fresh { "0" } else { "20" }], READ_LIMIT)
 }
 
-fn run_reader(root: PathBuf, script: &str, arguments: &[&str]) -> Result<Value, String> {
+// Four providers read one after another, and Antigravity's fresh check alone takes about 20 seconds.
+const READ_LIMIT: Duration = Duration::from_secs(150);
+// The update check downloads the whole installer, about 50 MB, so a slow connection needs longer.
+const UPDATE_LIMIT: Duration = Duration::from_secs(30 * 60);
+
+fn run_reader(root: PathBuf, script: &str, arguments: &[&str], limit: Duration) -> Result<Value, String> {
     let shell = PathBuf::from(std::env::var_os("SystemRoot").ok_or("Windows path unavailable")?)
         .join("System32/WindowsPowerShell/v1.0/powershell.exe");
     let script = root.join(script);
@@ -84,8 +113,7 @@ fn run_reader(root: PathBuf, script: &str, arguments: &[&str]) -> Result<Value, 
             let bytes = read.join().map_err(|_| "Quota reader stopped")?.map_err(|_| "Could not read quota data")?;
             return serde_json::from_slice(&bytes).map_err(|_| "Invalid quota data".into());
         }
-        // Four providers read one after another, and Antigravity's fresh check alone takes about 20 seconds.
-        if started.elapsed() >= Duration::from_secs(150) {
+        if started.elapsed() >= limit {
             if let Some(system) = std::env::var_os("SystemRoot") {
                 let taskkill = PathBuf::from(system).join("System32/taskkill.exe");
                 let _ = Command::new(taskkill)
@@ -175,6 +203,7 @@ async fn open_styles(app: AppHandle) -> Result<(), String> {
     });
     let window = WebviewWindowBuilder::new(&app, "styles", WebviewUrl::App("index.html?view=styles".into()))
         .title("Quota Desk Styles")
+        .skip_taskbar(true)
         .inner_size(width, height)
         .min_inner_size(360.0, 340.0)
         .decorations(false)
@@ -270,7 +299,7 @@ fn main() {
             }
         })
         .manage(Widget { root, preferences, saving: Mutex::new(()) })
-        .invoke_handler(tauri::generate_handler![read_usage, load_preferences, save_preferences, open_settings, open_styles, change_style, sign_in_provider, open_details, read_tokens, check_update])
+        .invoke_handler(tauri::generate_handler![read_usage, load_preferences, save_preferences, open_settings, open_styles, change_style, sign_in_provider, open_details, read_tokens, check_update, read_status, read_history])
         .run(tauri::generate_context!())
         .expect("Could not run Quota Desk");
 }
