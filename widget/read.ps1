@@ -94,8 +94,10 @@ try {
         if ((Get-QuotaAge $snapshot) -ge $MaxAgeSeconds) {
             if ((Test-Path -LiteralPath $bundledNode) -and (Test-Path -LiteralPath $bundledReader)) {
                 $reading = Get-QuotaReading @($script:Providers.Keys) $bundledNode $bundledReader
+                $reading = Update-ClaudeReading $reading $bundledNode $bundledReader
             } else {
                 $reading = Get-QuotaReading @($script:Providers.Keys)
+                $reading = Update-ClaudeReading $reading
             }
             $hasReader = $tools.Reader -or ($key -eq 'agy' -and $tools.Antigravity)
             $attemptedAt = [DateTimeOffset]::UtcNow.ToString('o')

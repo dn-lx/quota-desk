@@ -74,6 +74,46 @@ try {
 }
 'OpenCode sign-in folder checks passed.'
 
+. "$PSScriptRoot/QuotaTools.ps1"
+function New-TestProcess($Name, $Path, $CommandLine) {
+    [pscustomobject]@{ Name = $Name; ExecutablePath = $Path; CommandLine = $CommandLine }
+}
+$desktop = @(
+    New-TestProcess 'claude.exe' 'C:\Program Files\WindowsApps\Claude_1.0_x64__abc\app\Claude.exe' ''
+    New-TestProcess 'claude.exe' 'C:\Users\a\AppData\Local\Claude-Data\claude_abc\claude-code\2.0.0\claude.exe' ''
+    New-TestProcess 'node.exe' 'C:\node\node.exe' 'node server.js'
+)
+Assert-Widget (!(Test-ClaudeCliRunning $desktop)) 'The desktop app must not block a renewal'
+Assert-Widget (!(Test-ClaudeCliRunning @())) 'No processes must not block a renewal'
+Assert-Widget (Test-ClaudeCliRunning ($desktop + (New-TestProcess 'claude.exe' 'C:\Users\a\.local\bin\claude.exe' ''))) 'A command-line session blocks a renewal'
+Assert-Widget (Test-ClaudeCliRunning @(New-TestProcess 'node.exe' 'C:\node\node.exe' 'node C:\npm\node_modules\@anthropic-ai\claude-code\cli.js')) 'An npm session blocks a renewal'
+
+function New-ExpiredReading {
+    '{"providers":[{"provider":"codex","state":{"status":"fresh"},"windows":[]},{"provider":"claude","state":{"status":"unavailable","stale":true,"authStatus":"expired_refreshable"},"windows":[{"id":"seven_day","percentRemaining":43}]}]}' | ConvertFrom-Json
+}
+$script:renewals = 0
+$script:cliRunning = $false
+$script:renewalWorks = $true
+function Test-ClaudeCliRunning { $script:cliRunning }
+function Invoke-ClaudeSignInRenewal { $script:renewals++; $script:renewalWorks }
+function Get-QuotaReading { '{"providers":[{"provider":"claude","state":{"status":"fresh"},"windows":[{"id":"seven_day","percentRemaining":40}]}]}' | ConvertFrom-Json }
+function Get-ClaudeCard($Reading) { ConvertTo-WidgetQuota $Reading | Where-Object Name -eq 'Claude' }
+
+$renewed = Update-ClaudeReading (New-ExpiredReading)
+Assert-Widget ($script:renewals -eq 1 -and (Get-ClaudeCard $renewed).Status -eq 'Current') 'An expired token must be renewed and read again'
+Assert-Widget (@($renewed.providers).Count -eq 2) 'The other readings must be kept'
+$null = Update-ClaudeReading $renewed
+Assert-Widget ($script:renewals -eq 1) 'A current token needs no renewal'
+$script:cliRunning = $true
+$waiting = Update-ClaudeReading (New-ExpiredReading)
+Assert-Widget ($script:renewals -eq 1 -and (Get-ClaudeCard $waiting).Status -eq 'Stale or unverified reading') 'An open session must not be raced or ask for a sign-in'
+$script:cliRunning = $false
+$script:renewalWorks = $false
+$failed = Update-ClaudeReading (New-ExpiredReading)
+Assert-Widget ((Get-ClaudeCard $failed).Status -eq 'Stale / sign in again') 'A failed renewal must offer sign-in'
+Assert-Widget ($null -eq (Update-ClaudeReading $null)) 'A failed reading stays empty'
+'Claude sign-in renewal checks passed.'
+
 . "$PSScriptRoot/update.ps1" -DefineOnly
 Assert-Widget (Test-NewerVersion 'v0.3.0' '0.2.9') 'A higher release is an update'
 Assert-Widget (!(Test-NewerVersion 'v0.2.9' "0.2.9`r`n")) 'The installed release is not an update'
