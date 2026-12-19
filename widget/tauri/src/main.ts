@@ -191,6 +191,14 @@ function resetTime(quota: Quota) {
   return new Date(time).getUTCFullYear() > 1971 ? time : undefined;
 }
 
+// Which day of a multi-day window today is: its start is the reset time less the window length.
+function windowDay(reset: number, length: number, now: number) {
+  const start = reset-length;
+  if (length < 2*day || now < start || now >= reset) return;
+  const total = Math.ceil(length/day);
+  return {day:Math.min(total,Math.floor((now-start)/day)+1),total,elapsed:(now-start)/length*100};
+}
+
 function countdown(time: number, now: number, shared: boolean) {
   const left = time - now;
   if (left <= 0) return 'due';
@@ -203,6 +211,15 @@ function countdown(time: number, now: number, shared: boolean) {
 function renderTimes() {
   const now = Date.now();
   if (details.open) detailTimeUpdates.forEach(update=>update(now));
+  for (const node of note.querySelectorAll<HTMLElement>('[data-window-reset]')) {
+    const today = windowDay(Number(node.dataset.windowReset),Number(node.dataset.windowLength),now);
+    for (const part of node.querySelectorAll<HTMLElement>('.elapsed-marker, .day-label')) part.hidden = !today;
+    if (!today) continue;
+    node.style.setProperty('--elapsed',today.elapsed+'%');
+    const label = node.querySelector<HTMLElement>('.day-label')!;
+    const text = 'Now: day '+today.day+' of '+today.total;
+    if (label.textContent !== text) label.textContent = text;
+  }
   for (const node of note.querySelectorAll<HTMLElement>('[data-reset-time]')) {
     const time = Number(node.dataset.resetTime);
     const shared = node.classList.contains('shared-reset');
@@ -348,10 +365,19 @@ function renderProviders() {
       const percent = usageNumber.format(q.Used);
       const value = element('strong','',percent);
       value.append(element('span','percent','%'),element('span','sr-only',' used'));
-      usage.append(meter,value);
+      const time = resetTime(q);
+      const length = (q.WindowSeconds ?? 0)*1000;
+      if (time !== undefined && windowDay(time,length,Date.now())) {
+        const timeline = element('span','timeline');
+        timeline.dataset.windowReset = String(time);
+        timeline.dataset.windowLength = String(length);
+        timeline.append(meter,element('span','elapsed-marker'),element('span','day-label'));
+        usage.append(timeline,value);
+      } else {
+        usage.append(meter,value);
+      }
       const reset = element('span','reset');
       if (!sharedReset) {
-        const time = resetTime(q);
         if (time !== undefined) reset.dataset.resetTime = String(time);
         else reset.textContent = q.Used === 0 ? 'not started' : '-';
         reset.title = q.Reset;
@@ -585,7 +611,9 @@ function renderDetailQuota(quota: Quota, grouped: boolean) {
     elapsedLine.hidden = elapsed === undefined;
     if (elapsed !== undefined) {
       marker.style.setProperty('--elapsed',elapsed+'%');
-      elapsedLine.textContent = usageNumber.format(elapsed)+'% of window elapsed (bar marker)';
+      const today = time === undefined ? undefined : windowDay(time,length,now);
+      elapsedLine.textContent = (today ? 'Now: day '+today.day+' of '+today.total+' · ' : '')+
+        usageNumber.format(elapsed)+'% of window elapsed (bar marker)';
     }
     if (time !== undefined) resetCountdown.textContent = ' · '+countdown(time,now,false);
     const untilReset = (time ?? now)-now;
