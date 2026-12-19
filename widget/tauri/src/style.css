@@ -251,6 +251,19 @@ button svg { width: 16px; height: 16px; }
 .stale .fill, .stale .usage strong { opacity: .5; }
 
 .meter, .fill { display: block; }
+/* Today's place in a multi-day window: a tick on the bar, the day written under it. */
+.timeline { position: relative; display: block; padding: 4px 0 13px; }
+.timeline .elapsed-marker { top: 1px; bottom: auto; height: 12px; }
+.day-label {
+  position: absolute;
+  bottom: 0;
+  left: var(--elapsed);
+  transform: translateX(calc(-1 * var(--elapsed)));
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 12px;
+  white-space: nowrap;
+}
 .meter { height: 6px; border-radius: 999px; background: var(--track); overflow: hidden; }
 .fill { width: var(--read); height: 100%; border-radius: inherit; background: var(--meter); }
 
@@ -517,7 +530,9 @@ i[class*=tone-] { background: var(--tone); }
 .details-values strong { font: 650 23px/1.2 var(--display); color: var(--ink); }
 .details-values.warn p:first-child strong { color: var(--warn); }
 .details-quota .meter { position: relative; height: 8px; }
+.elapsed-marker[hidden], .day-label[hidden] { display: none; }
 .elapsed-marker {
+  display: block;
   position: absolute;
   top: 0;
   bottom: 0;

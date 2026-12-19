@@ -142,6 +142,8 @@ try {
   assert.equal(await details.getByText(/^Soonest reset: 5-hour session/).count(),1);
   assert.deepEqual(await details.locator('.details-reset').allTextContents(),
     await codex.locator('.reset').evaluateAll(nodes=>nodes.map(node=>node.title)));
+  assert.equal(await details.getByText(/^Now: day \d of 7 · /).count(),1);
+  assert.match(await codex.locator('.day-label').textContent(),/^Now: day \d of 7$/);
   await details.screenshot({path:output+'/Subscription details.png'});
   await page.setViewportSize({width:440,height:400});
   assert.ok(await details.evaluate(e=>e.clientHeight+2===innerHeight));
