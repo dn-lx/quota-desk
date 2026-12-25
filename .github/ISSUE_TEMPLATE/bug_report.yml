@@ -1,0 +1,56 @@
+name: Bug report
+description: Something in Quota Desk does not work
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. Do not include tokens, keys, sign-in files, your email address or screenshots that show them.
+        For a security problem, follow [SECURITY.md](https://github.com/dn-lx/quota-desk/blob/main/SECURITY.md) instead.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Quota Desk version
+      description: Open Settings to see it.
+      placeholder: 0.5.3
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Press Windows + R, type winver and press Enter.
+      placeholder: Windows 11 25H2, build 26200
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where is the problem?
+      options:
+        - Setup, update or uninstall
+        - Usage reading or sign-in
+        - Main widget or details
+        - Mini widget, taskbar or tray icon
+        - Settings or styles
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: provider
+    attributes:
+      label: Provider, if it matters
+      placeholder: Codex, Claude, Antigravity, GitHub Copilot ...
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Private data
+      options:
+        - label: I checked that this report contains no tokens, keys or other private data.
+          required: true
