@@ -39,13 +39,13 @@ VIAddVersionKey "FileVersion" "${VERSION}"
 
 Function .onInit
   ${IfNot} ${RunningX64}
-    MessageBox MB_ICONSTOP "Quota Desk requires 64-bit Windows 11."
+    MessageBox MB_ICONSTOP "Quota Desk requires 64-bit Windows 11." /SD IDOK
     Abort
   ${EndIf}
   SetRegView 64
   ReadRegStr $0 HKLM "SOFTWARE\Microsoft\Windows NT\CurrentVersion" "CurrentBuildNumber"
   ${If} $0 < 22000
-    MessageBox MB_ICONSTOP "Quota Desk requires 64-bit Windows 11."
+    MessageBox MB_ICONSTOP "Quota Desk requires 64-bit Windows 11." /SD IDOK
     Abort
   ${EndIf}
 FunctionEnd
@@ -112,7 +112,9 @@ files_copied:
   WriteRegStr HKCU "${UNINSTALL}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNINSTALL}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayIcon" "${APPICON}"
+  WriteRegStr HKCU "${UNINSTALL}" "Publisher" "dn-lx"
   WriteRegStr HKCU "${UNINSTALL}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  WriteRegStr HKCU "${UNINSTALL}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
   WriteRegDWORD HKCU "${UNINSTALL}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTALL}" "NoRepair" 1
   Delete "$SMPROGRAMS\${PRODUCT}.lnk"
@@ -143,6 +145,7 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\scripts"
   RMDir /r "$INSTDIR\runtime"
   Delete "$INSTDIR\Quota Desk.exe"
+  Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
 SectionEnd
