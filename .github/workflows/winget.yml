@@ -24,6 +24,7 @@ jobs:
       # The WinGet on this computer is too old to know the format of the package files.
       - name: Get the current WinGet
         run: |
+          $ProgressPreference = 'SilentlyContinue'
           Install-PackageProvider NuGet -MinimumVersion 2.8.5.201 -Scope CurrentUser -Force | Out-Null
           Install-Module Microsoft.WinGet.Client -Repository PSGallery -Scope CurrentUser -Force
           Repair-WinGetPackageManager -Latest -Force
@@ -38,8 +39,17 @@ jobs:
           if ($LASTEXITCODE) { throw 'Local package files could not be allowed.' }
       - name: Install with WinGet
         run: |
-          winget install --manifest $env:MANIFEST --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
-          if ($LASTEXITCODE) { throw "Installation failed ($LASTEXITCODE)." }
+          $install = Start-Process winget -ArgumentList "install --manifest `"$env:MANIFEST`" --silent --accept-package-agreements --accept-source-agreements --disable-interactivity --verbose-logs" -NoNewWindow -PassThru
+          $null = $install.Handle # Keeps the exit code readable.
+          if (!$install.WaitForExit(120000)) {
+              Get-CimInstance Win32_Process | Where-Object CreationDate -gt $install.StartTime.AddSeconds(-5) |
+                  Sort-Object CreationDate | Format-List ProcessId, ParentProcessId, Name, CreationDate, CommandLine
+              Get-ChildItem "$env:LOCALAPPDATA\Programs\Quota Desk" -ErrorAction SilentlyContinue | Format-Table Name, LastWriteTime
+              Get-ChildItem "$env:LOCALAPPDATA\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir\*.log" |
+                  Sort-Object LastWriteTime | Select-Object -Last 1 | Get-Content -Tail 60
+              throw 'The installation did not finish within two minutes.'
+          }
+          if ($install.ExitCode) { throw "Installation failed ($($install.ExitCode))." }
           $entry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Quota Desk'
           if ($entry.DisplayVersion -ne $env:VERSION -or $entry.DisplayName -ne 'Quota Desk' -or $entry.Publisher -ne 'dn-lx') { throw 'The Installed apps entry differs from the package files.' }
           winget list --name 'Quota Desk' --exact --accept-source-agreements --disable-interactivity

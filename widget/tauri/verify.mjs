@@ -168,6 +168,7 @@ try {
   const agyDetails = page.getByRole('dialog',{name:'Antigravity subscription details',exact:true});
   assert.deepEqual(await agyDetails.locator('.details-group > h3').allTextContents(),['Gemini','Claude+GPT']);
   await page.keyboard.press('Escape');
+  await agyDetails.waitFor({state:'hidden'});
   await copilot.getByRole('button',{name:'GitHub Copilot subscription details'}).press('Enter');
   const copilotDetails = page.getByRole('dialog',{name:'GitHub Copilot subscription details',exact:true});
   assert.equal(await copilotDetails.locator('.elapsed-marker:not([hidden])').count(),1);
