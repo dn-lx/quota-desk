@@ -114,6 +114,10 @@ if (fixtureMode === 'empty') fixture.forEach(provider=>{ provider.Windows = []; 
 if (fixtureMode === 'unavailable') {
   fixture.forEach(provider=>{ provider.Status = 'Usage unavailable'; provider.Windows = []; });
 }
+if (fixtureMode === 'missing') {
+  Object.assign(fixture[0],{Status:'Provider app not found',Windows:[],Credits:''});
+  Object.assign(fixture[1],{Status:'Current',Windows:[],Credits:'8.03 USD'});
+}
 if (fixtureMode === 'catalog') {
   for (const Name of Object.keys(catalog)) {
     if (!names.includes(Name)) fixture.push({Name,Status:'Sign in to read usage',Windows:[]});
@@ -324,7 +328,7 @@ function renderProviders() {
       header.append(reset);
     }
     const action = signInActions[providerIds[provider.Name]];
-    const signIn = action && (/sign in/i.test(provider.Status) || unavailable(provider)) ? element('button','sign-in') : undefined;
+    const signIn = action && (/sign in/i.test(provider.Status) || appMissing(provider)) ? element('button','sign-in') : undefined;
     if (signIn) {
       configureSignIn(signIn,provider);
       signIn.title = provider.Status;
@@ -338,7 +342,7 @@ function renderProviders() {
     });
     if (!provider.Windows.length) {
       const state = element('div','provider-status');
-      state.append(element('span','',provider.Status));
+      state.append(element('span','',balance(provider) ?? provider.Status));
       if (signIn) state.append(signIn);
       card.append(state);
       const used = localUsage(provider.Name);
@@ -411,6 +415,16 @@ function unavailable(provider: Provider) {
   return provider.Windows.length === 0 && /^usage unavailable$/i.test(provider.Status.trim());
 }
 
+function appMissing(provider: Provider) {
+  return /app not found/i.test(provider.Status);
+}
+
+// Some providers report only what is left to spend, without a limit.
+function balance(provider: Provider) {
+  if (provider.Windows.length || !provider.Credits?.trim() || provider.Status !== 'Current') return;
+  return provider.Credits === 'Unlimited' ? 'No limit set' : provider.Credits + ' left';
+}
+
 function findTrigger(name: string) {
   return [...list.querySelectorAll<HTMLButtonElement>('.provider-trigger')].find(button=>button.dataset.provider===name);
 }
@@ -420,8 +434,8 @@ function configureSignIn(button: HTMLButtonElement, provider: Provider) {
   button.type = 'button';
   button.disabled = busy;
   const again = /again/i.test(provider.Status) || (provider.Windows.length > 0 && /sign in/i.test(provider.Status));
-  button.textContent = busy ? 'Signing in…' : again ? 'Sign in again' : 'Sign in';
-  button.setAttribute('aria-label','Sign in to ' + provider.Name);
+  button.textContent = busy ? 'Signing in…' : appMissing(provider) ? 'Set up' : again ? 'Sign in again' : 'Sign in';
+  button.setAttribute('aria-label',(appMissing(provider) ? 'Set up ' : 'Sign in to ') + provider.Name);
 }
 
 function localDateTime(time: number) {
@@ -707,8 +721,10 @@ function renderDetails() {
   }
   const action = signInActions[providerIds[provider.Name]];
   if (!provider.Windows.length) {
-    quotas.append(element('p','details-empty',action && unavailable(provider)
-      ? 'No usage could be read. Sign in from the widget, or press refresh.' : 'No quota windows available.'));
+    quotas.append(element('p','details-empty',balance(provider) ? 'This provider reports no limit, only what is left to spend.'
+      : appMissing(provider) ? "Quota Desk asks the provider's own app for your usage, and did not find it on this computer."
+        : /sign in/i.test(provider.Status) ? 'Sign in from the widget to see your usage.'
+          : unavailable(provider) ? 'No usage could be read. Press refresh to try again.' : 'No quota windows available.'));
   }
   const result = signIns.get(provider.Name);
   // Signing in starts on the widget's card; what to do next is shown here only while it is going on.
@@ -744,7 +760,7 @@ type TokenData = {
   CacheSaved?: number;
 };
 type TokenReport = { at: number; data?: TokenData; failed?: boolean };
-const tokenClients = ['codex','claude','agy','copilot','kimi','grok'];
+const tokenClients = ['codex','claude','agy','copilot','kimi'];
 // A tab appears only when the last 30 days (or, for Months, any month) hold something to show in it.
 const tabs = [
   ['quota','Quota',()=>true],
@@ -1264,7 +1280,7 @@ async function signInToProvider(name: string) {
       await refreshUsage(true);
       const now = providers.find(item=>item.Name === name);
       if (queued || !now) return;
-      if (unavailable(now) || /sign in/i.test(now.Status)) {
+      if (unavailable(now) || appMissing(now) || /sign in/i.test(now.Status)) {
         report(('Signed in, but no usage came back yet. '+(action.hint ?? '')).trim(),false,true);
       } else {
         report('Signed in. Usage is up to date.');

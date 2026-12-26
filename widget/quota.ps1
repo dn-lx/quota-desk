@@ -80,19 +80,22 @@ function ConvertTo-WidgetQuota($Reading) {
                 }
             }
         )
+        $credits = $provider.credits
+        $creditText = if ($credits.unlimited -is [bool] -and $credits.unlimited) { 'Unlimited' }
+            elseif (Test-WidgetQuotaNumber $credits.remaining) {
+                $unit = if ($credits.unit -is [string] -and $credits.unit.Trim()) { $credits.unit } else { 'credits' }
+                [string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0} {1}', $credits.remaining, $unit)
+            } else { '' }
         $status = if (!$windows.Count) {
-            if ($signIn) { 'Sign in to read usage' } else { 'Usage unavailable' }
+            if ($signIn) { 'Sign in to read usage' }
+            elseif ($provider.state.status -eq 'program_missing') { 'Provider app not found' }
+            elseif ($creditText -and $provider.state.status -eq 'fresh') { 'Current' }
+            else { 'Usage unavailable' }
         } elseif ($provider.state.stale -eq $true -or $provider.state.status -ne 'fresh' -or $signIn) {
             if ($signIn) { 'Stale / sign in again' } else { 'Stale or unverified reading' }
         } else { 'Current' }
 
         $refreshed = Get-WidgetQuotaDate $provider.state.refreshedAt
-        $credits = $provider.credits
-        $creditText = if ($credits.unlimited -is [bool] -and $credits.unlimited) { 'Unlimited' }
-            elseif (Test-WidgetQuotaNumber $credits.remaining) {
-                $unit = if ($credits.unit -is [string] -and $credits.unit.Trim()) { $credits.unit } else { 'credits' }
-                "$($credits.remaining) $unit"
-            } else { '' }
         [pscustomobject]@{
             Name = $script:Providers[$id]
             Status = $status

@@ -83,7 +83,7 @@ Function PrivacyPage
   !insertmacro MUI_HEADER_TEXT "Privacy" "What Quota Desk reads and sends."
   nsDialogs::Create 1018
   Pop $0
-  ${NSD_CreateLabel} 0 0 100% 50u "Quota Desk has no account, server or tracking of its own. To show your usage, it reads the sign-ins of your AI providers on this computer and sends each one only to its own provider. Codex, Claude, Antigravity and GitHub Copilot are on at first. You can change this in Settings, under Providers.$\r$\n$\r$\nOpening a provider's details also downloads public price lists."
+  ${NSD_CreateLabel} 0 0 100% 50u "Quota Desk has no account, server or tracking of its own. To show your usage, it asks your AI providers' own programs on this computer and never opens their saved sign-ins. Codex, Claude, Antigravity and GitHub Copilot are on at first. You can change this in Settings, under Providers.$\r$\n$\r$\nOpening a provider's details also downloads public price lists."
   Pop $0
   ${NSD_CreateLink} 0 54u 100% 10u "Read the privacy policy"
   Pop $0
@@ -156,6 +156,8 @@ Section "Quota Desk" MainFiles
   RMDir /r "$INSTDIR\editions\winui"
   RMDir /r "$INSTDIR\widget\wpf"
   Delete "$INSTDIR\widget\Start-Wpf.ps1"
+  RMDir /r "$INSTDIR\runtime\node_modules"
+  RMDir /r "$INSTDIR\widget\logos"
   RMDir /r "$INSTDIR\icons"
   SetOverwrite on
   ; NSIS flags a skipped write, including the default Ignore response in silent mode.

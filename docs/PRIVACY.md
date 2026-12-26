@@ -1,24 +1,26 @@
 # Privacy
 
-Quota Desk has no account, no server of its own, no advertising and no usage tracking. The project never receives your usage, your sign-ins or your files.
+Quota Desk has no account, no server of its own, no advertising and no usage tracking. The project never receives your usage, your keys or your files.
 
-To show your usage, the app does read sign-ins that are already on your computer and sends them to the provider they belong to. This page lists what it reads, stores and sends. It was checked on 25 December 2026 against the code and the two bundled readers, [quota-axi](https://github.com/kunchenguid/quota-axi) 0.1.70 and [TokScale](https://github.com/junhoyeo/tokscale) 4.24.0.
+To show your usage, the app asks the providers' own programs on your computer. It does not open their saved sign-ins. This page lists what it reads, stores and sends. It was checked on 26 December 2026 against the code and the bundled [TokScale](https://github.com/junhoyeo/tokscale) 4.24.0. It describes version 0.5.6 and newer; version 0.5.5 and older read the saved sign-ins.
 
 ## What it reads
 
-**Sign-ins.** quota-axi reads the sign-in of each provider that is turned on. Codex, Claude, Antigravity and GitHub Copilot are on at first; you can change this in **Settings → Providers**.
+**Usage.** Quota Desk asks each provider that is turned on, about every five minutes. Codex, Claude, Antigravity and GitHub Copilot are on at first; you can change this in **Settings → Providers**.
 
-| Provider | Read on this computer |
+| Provider | How it is asked |
 | --- | --- |
-| Codex / ChatGPT | `.codex\auth.json`, then Pi's `auth.json`. If those do not work, it asks the installed Codex program. |
-| Claude | The `CLAUDE_CODE_OAUTH_TOKEN` variable or `.claude\.credentials.json` |
-| Antigravity | No sign-in file. It asks the installed `agy` program or a running Antigravity on this computer. |
-| GitHub Copilot | The Copilot sign-in file, the Copilot entry in Windows Credential Manager (only after you select **Sign in**), or the GitHub CLI's `hosts.yml` |
-| Others, off at first | The sign-in of that provider's app, OpenCode or Pi, or the key you saved as an environment variable. See the [quota-axi list](https://github.com/kunchenguid/quota-axi#provider-credential-sources). |
+| Codex / ChatGPT | The installed Codex program, through its [app server](https://learn.chatgpt.com/docs/app-server) |
+| Claude | The installed Claude Code program, with its `/usage` command |
+| Antigravity | The installed `agy` program, with its [usage command](https://antigravity.google/docs/cli/reference) |
+| GitHub Copilot | The installed GitHub Copilot CLI, with its [quota request](https://docs.github.com/en/copilot/how-tos/copilot-sdk/features/usage-and-billing) |
+| Others, off at first | The provider's documented address, with a key that you saved as an environment variable |
 
-Quota Desk and quota-axi do not save, print or log passwords, tokens or keys, and do not change these sign-ins. When a Claude sign-in has expired, Quota Desk runs Claude Code's own `claude doctor` command, and Claude Code renews it. The Codex and Grok programs can renew their own sign-ins in the same way.
+Quota Desk starts these programs, and each one uses its own sign-in as it does when you use it yourself. Quota Desk does not read that sign-in. A program can renew its own sign-in or keep its own logs when it runs.
 
-**Session logs.** When you open a provider's details, TokScale reads the session logs of Codex, Claude Code, Antigravity, Copilot, Kimi or Grok on this computer to count tokens and estimate cost. The logs can contain your conversations. TokScale takes the counts, model names, times and project folder names from them. It does not upload them.
+The keys are `OPENCODE_API_KEY`, `MINIMAX_API_KEY`, `DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`, `ELEVENLABS_API_KEY` and `MOONSHOT_API_KEY` (Kimi). Quota Desk reads them from your environment variables and does not save, print or log them.
+
+**Session logs.** When you open a provider's details, TokScale reads the session logs of Codex, Claude Code, Antigravity, Copilot or Kimi on this computer to count tokens and estimate cost. The logs can contain your conversations. TokScale takes the counts, model names, times and project folder names from them. It does not upload them.
 
 ## What it stores
 
@@ -28,39 +30,30 @@ Everything stays on this computer.
 | --- | --- |
 | `%LOCALAPPDATA%\OrchestraWidget` | Your settings and window positions, the last usage reading, 30 days of usage percentages, model prices and the last downloaded update |
 | `%LOCALAPPDATA%\local.orchestra.quota` | Browser data of the widget window (WebView2), such as the size of the details window |
-| `%USERPROFILE%\.cache\quota-axi` | The last usage reading per provider, without tokens or account names |
 | `%APPDATA%\tokscale` | TokScale's settings, public price lists and the counts it took from your session logs. These can include session titles and project folder names. |
 | Windows registry | The uninstall entry, and a start entry if you turn on **Start with Windows** |
 
-Uninstalling removes the program and its registry entries. It keeps the four folders above, so a new install finds your settings. Delete them by hand if you want them gone.
+Uninstalling removes the program and its registry entries. It keeps the three folders above, so a new install finds your settings. Delete them by hand if you want them gone. Version 0.5.5 and older also kept the last usage reading per provider in `%USERPROFILE%\.cache\quota-axi`, which is no longer used.
 
 ## What it sends, and where
 
 As with any connection, the other side sees your IP address.
 
-**With your sign-in**, about every five minutes, only for providers that are turned on:
+**To ask for your usage**, about every five minutes, only for providers that are turned on:
 
 | Provider | Address |
 | --- | --- |
-| Claude | `api.anthropic.com/api/oauth/usage` and `/api/oauth/profile` |
-| Codex / ChatGPT | `chatgpt.com/backend-api/wham/usage`, or `/backend-api/codex/usage` if the first does not answer |
-| GitHub Copilot | `api.github.com/copilot_internal/user` |
-| Antigravity | Nothing directly. Its own program contacts Google. |
-| Cursor | `api2.cursor.sh` |
-| Grok | `grok.com`, `cli-chat-proxy.grok.com`, `api.x.ai` |
-| Kimi | `api.kimi.com` or `api.kimi.ai` |
-| Z.ai | `api.z.ai` or `open.bigmodel.cn` |
-| Alibaba | Nothing directly. Its own `bl` program contacts Alibaba. |
+| Codex / ChatGPT, Claude, Antigravity, GitHub Copilot | Nothing directly. The provider's own program contacts the provider. |
+| Kimi | `api.moonshot.ai` |
 | OpenCode Go | `opencode.ai` |
-| MiniMax | `api.minimax.io` or `api.minimaxi.com` |
+| MiniMax | `api.minimax.io` |
 | DeepSeek | `api.deepseek.com` |
 | OpenRouter | `openrouter.ai` |
 | ElevenLabs | `api.elevenlabs.io` |
-| Devin | `server.codeium.com` |
 
-Each sign-in goes only to its own provider, and the request asks for usage and plan information. The replies can include account details such as your email address. Quota Desk does not show or store them. For Claude and Copilot, quota-axi sends the program name of Claude Code or the Copilot CLI with the request, not the name Quota Desk. If you have set a proxy in the standard proxy variables, quota-axi uses it.
+Each key goes only to its own provider, with the program name QuotaDesk. The replies can include account details. Quota Desk shows and stores only usage, balance, reset times and the plan name.
 
-**Without your sign-in and without your usage:**
+**Without your keys and without your usage:**
 
 | Address | Why | How often |
 | --- | --- | --- |

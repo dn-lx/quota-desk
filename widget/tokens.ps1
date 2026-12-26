@@ -1,5 +1,5 @@
 param(
-    [Parameter(Mandatory)][ValidateSet('codex','claude','agy','copilot','kimi','grok')][string]$Provider,
+    [Parameter(Mandatory)][ValidateSet('codex','claude','agy','copilot','kimi')][string]$Provider,
     [ValidateSet('today','week','month','all')][string]$Period = 'month'
 )
 # Token counts and estimated cost from this computer's session logs, read by TokScale.
@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 
 $clients = @{
     codex = 'codex'; claude = 'claude'; agy = 'antigravity,antigravity-cli,antigravity-extension'
-    copilot = 'copilot'; kimi = 'kimi'; grok = 'grok'
+    copilot = 'copilot'; kimi = 'kimi'
 }[$Provider]
 $exe = Join-Path $PSScriptRoot '../runtime/node_modules/@tokscale/cli-win32-x64-msvc/bin/tokscale.exe'
 if (!(Test-Path -LiteralPath $exe)) { throw 'TokScale is not installed.' }

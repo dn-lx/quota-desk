@@ -1,6 +1,6 @@
 # Using Quota Desk
 
-Open **Quota Desk** from its desktop shortcut or double-click **Launch.cmd** on Windows. The widget shows quota usage for Codex / ChatGPT, Claude, Antigravity, and GitHub Copilot by default. It reads the accounts signed in to quota-axi and Antigravity.
+Open **Quota Desk** from its desktop shortcut or double-click **Launch.cmd** on Windows. The widget shows quota usage for Codex / ChatGPT, Claude, Antigravity, and GitHub Copilot by default. It asks the providers' own programs, so each one must be installed and signed in.
 
 Drag the **Quota Desk** heading to move the widget. Select **On top** to keep it above other apps. Quota Desk remembers its position and always-on-top setting.
 

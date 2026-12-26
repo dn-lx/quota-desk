@@ -16,6 +16,16 @@ function Get-QuotaAge($snapshot) {
     return ([DateTimeOffset]::UtcNow - $attempt).TotalSeconds
 }
 
+function Restore-QuotaCard($card, $snapshot) {
+    # One failed reading keeps that provider's last figures for a day, marked as out of date.
+    if ($card.Status -ne 'Usage unavailable') { return $card }
+    $before = $snapshot.Cards | Where-Object { $_.Name -eq $card.Name -and ($_.Windows -or $_.Credits) } | Select-Object -First 1
+    $read = Get-WidgetQuotaDate $before.RefreshedAt
+    if (!$read -or ([DateTimeOffset]::UtcNow - $read).TotalHours -gt 24) { return $card }
+    $before.Status = 'Stale or unverified reading'
+    return $before
+}
+
 function Add-QuotaHistory($folder, $cards) {
     # Thirty days of readings, so the details can show how each limit was used up. A line is added when
     # a figure changes and at least every 30 minutes, which keeps the file small.
@@ -49,12 +59,11 @@ function Add-QuotaHistory($folder, $cards) {
 }
 
 try {
-    . "$PSScriptRoot/../scripts/lib/orchestra.ps1"
     . "$PSScriptRoot/quota.ps1"
     . "$PSScriptRoot/QuotaTools.ps1"
-    $tools = Get-QuotaDeskTools
+    Initialize-QuotaDeskPath
     # A key saved to the user environment after the widget started is picked up on the next reading.
-    foreach ($variable in 'MINIMAX_API_KEY', 'DEEPSEEK_API_KEY', 'OPENROUTER_API_KEY', 'ELEVENLABS_API_KEY', 'WINDSURF_API_KEY') {
+    foreach ($variable in 'OPENCODE_API_KEY', 'MINIMAX_API_KEY', 'DEEPSEEK_API_KEY', 'OPENROUTER_API_KEY', 'ELEVENLABS_API_KEY', 'MOONSHOT_API_KEY') {
         if (![Environment]::GetEnvironmentVariable($variable)) {
             $saved = [Environment]::GetEnvironmentVariable($variable, 'User')
             if ($saved) { [Environment]::SetEnvironmentVariable($variable, $saved) }
@@ -92,19 +101,13 @@ try {
         if (!$locked) { exit 1 }
         $snapshot = Read-QuotaSnapshot $cache $key
         if ((Get-QuotaAge $snapshot) -ge $MaxAgeSeconds) {
-            if ((Test-Path -LiteralPath $bundledNode) -and (Test-Path -LiteralPath $bundledReader)) {
-                $reading = Get-QuotaReading @($script:Providers.Keys) $bundledNode $bundledReader
-                $reading = Update-ClaudeReading $reading $bundledNode $bundledReader
-            } else {
-                $reading = Get-QuotaReading @($script:Providers.Keys)
-                $reading = Update-ClaudeReading $reading
-            }
-            $hasReader = $tools.Reader -or ($key -eq 'agy' -and $tools.Antigravity)
+            $node = Get-QuotaDeskNode
+            $reading = if ($node) { Get-UsageReading @($script:Providers.Keys) $node }
             $attemptedAt = [DateTimeOffset]::UtcNow.ToString('o')
             $checkedAt = $attemptedAt
             if ($reading -and $reading.providers) {
-                $cards = @(ConvertTo-WidgetQuota $reading)
-            } elseif ($snapshot -and $hasReader) {
+                $cards = @(ConvertTo-WidgetQuota $reading | ForEach-Object { Restore-QuotaCard $_ $snapshot })
+            } elseif ($snapshot -and $node) {
                 $cards = @($snapshot.Cards)
                 $checkedAt = $snapshot.CheckedAt
                 foreach ($card in $cards) {
@@ -112,11 +115,7 @@ try {
                 }
             } else {
                 $cards = @(ConvertTo-WidgetQuota $null)
-                foreach ($card in $cards) {
-                    if (!$tools.Reader -and ($card.Name -ne 'Antigravity' -or !$tools.Antigravity)) {
-                        $card.Status = 'Provider tool missing'
-                    }
-                }
+                if (!$node) { foreach ($card in $cards) { $card.Status = 'Node.js missing' } }
             }
             $snapshot = @{ Key = $key; CheckedAt = $checkedAt; AttemptedAt = $attemptedAt; Cards = $cards }
             $null = New-Item -ItemType Directory -Force $folder

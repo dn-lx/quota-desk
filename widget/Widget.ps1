@@ -402,7 +402,7 @@ function Stop-WidgetReader {
     if (!$script:worker) { return }
     try {
         if (!$script:worker.HasExited) {
-            # Include quota-axi and agy descendants when cancelling the reader.
+            # Include the provider programs it started when cancelling the reader.
             $killInfo = [Diagnostics.ProcessStartInfo]::new("$env:SystemRoot/System32/taskkill.exe",
                 "/PID $($script:worker.Id) /T /F")
             $killInfo.UseShellExecute = $false

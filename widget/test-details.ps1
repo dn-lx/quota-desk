@@ -105,37 +105,47 @@ foreach ($badWindow in $bad.Windows) {
     Assert-Equal $badWindow.PaceStatus '' 'Invalid PaceStatus'
 }
 
-# Get-QuotaReading with stub commands: a fresh agy reading skips the direct agy call.
+# The whole reading with a stand-in for Antigravity's program, in a separate folder for settings.
 . "$PSScriptRoot/../scripts/lib/orchestra.ps1"
-$savedPath = $env:Path
-$savedTools = $env:ORCH_TOOLS_DIR
-$stubDir = Join-Path ([IO.Path]::GetTempPath()) ('quota-stubs-' + [guid]::NewGuid().ToString('N'))
+$saved = $env:Path, $env:LOCALAPPDATA, $env:ORCH_TOOLS_DIR
+$sandbox = Join-Path ([IO.Path]::GetTempPath()) ('quota-read-' + [guid]::NewGuid().ToString('N'))
 try {
-    New-Item -ItemType Directory -Path $stubDir | Out-Null
-    $marker = Join-Path $stubDir 'agy.called'
-    Set-Content -LiteralPath "$stubDir\quota-axi.cmd" -Encoding ASCII -Value @('@echo off', 'type "%~dp0reading.json"')
-    Set-Content -LiteralPath "$stubDir\agy.cmd" -Encoding ASCII -Value @('@echo off', 'echo called>>"%~dp0agy.called"')
-    $env:Path = "$stubDir;$savedPath"
-    Remove-Item Env:\ORCH_TOOLS_DIR -ErrorAction SilentlyContinue
-    $cases = @(
-        @{ Name = 'fresh'; Called = $false; Json = '{"providers":[{"provider":"agy","state":{"status":"fresh","stale":false},"windows":[{"id":"gemini_5h","percentRemaining":50}]}]}' },
-        @{ Name = 'stale'; Called = $true; Json = '{"providers":[{"provider":"agy","state":{"status":"fresh","stale":true},"windows":[{"id":"gemini_5h","percentRemaining":50}]}]}' },
-        @{ Name = 'missing'; Called = $true; Json = '{"providers":[]}' }
-    )
-    foreach ($case in $cases) {
-        Remove-Item -LiteralPath $marker -ErrorAction SilentlyContinue
-        Set-Content -LiteralPath "$stubDir\reading.json" -Encoding ASCII -Value $case.Json
-        $result = Get-QuotaReading @('agy') '' ''
-        Assert-Equal ([bool](Test-Path -LiteralPath $marker)) $case.Called "Direct agy call for $($case.Name) reading"
-        if ($null -eq $result) { throw "No reading returned for $($case.Name) agy reading" }
+    $null = New-Item -ItemType Directory -Force "$sandbox\bin", "$sandbox\tools", "$sandbox\OrchestraWidget"
+    Set-OrchestraPath
+    $node = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
+    Copy-Item -LiteralPath $node -Destination "$sandbox\bin"
+    # Only the stand-in and Windows itself are on the path, so no real provider is asked.
+    $env:Path = "$sandbox\bin;$env:SystemRoot\System32"
+    $env:ORCH_TOOLS_DIR = "$sandbox\tools"
+    $env:LOCALAPPDATA = $sandbox
+    Set-Content -LiteralPath "$sandbox\bin\agy.cmd" -Encoding ASCII -Value '@echo off', 'if "%*"=="usage --json" type "%~dp0reply.json"'
+    # Cursor was offered by earlier versions.
+    Set-Content -LiteralPath "$sandbox\OrchestraWidget\position.json" -Encoding ASCII -Value '{"providers":["Antigravity","Codex / ChatGPT","Cursor"]}'
+    function Read-Cards([string]$Reply) {
+        Set-Content -LiteralPath "$sandbox\bin\reply.json" -Encoding ASCII -Value $Reply
+        $text = & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\read.ps1" -MaxAgeSeconds 0
+        if ($LASTEXITCODE) { throw 'The reading failed.' }
+        $read = $text | ConvertFrom-Json
+        $read
     }
+    $good = '{"status":"SUCCESS","command":{"data":{"groups":[{"buckets":[{"id":"gemini-weekly","remaining_fraction":0.4,"reset_time":"2099-01-01T00:00:00Z"}]}]}}}'
+    $cards = @(Read-Cards $good)
+    Assert-Equal $cards.Count 2 'A provider that is no longer offered is left out'
+    Assert-Equal $cards[0].Status 'Current' 'Antigravity status'
+    Assert-Equal $cards[0].Windows[0].Used 60 'Antigravity usage'
+    Assert-Equal $cards[1].Status 'Provider app not found' 'Codex without its program'
+    $cards = @(Read-Cards 'broken')
+    Assert-Equal $cards[0].Status 'Stale or unverified reading' 'A failed reading is marked as out of date'
+    Assert-Equal $cards[0].Windows[0].Used 60 'A failed reading keeps the last figures'
+    $cards = @(Read-Cards '{"status":"ERROR","error":"Please sign in first"}')
+    Assert-Equal $cards[0].Status 'Sign in to read usage' 'Antigravity without a sign-in'
 } finally {
-    $env:Path = $savedPath
-    if ($null -ne $savedTools) { $env:ORCH_TOOLS_DIR = $savedTools } else { Remove-Item Env:\ORCH_TOOLS_DIR -ErrorAction SilentlyContinue }
-    if (Test-Path -LiteralPath $stubDir) { Remove-Item -LiteralPath $stubDir -Recurse -Force }
+    $env:Path, $env:LOCALAPPDATA, $null = $saved
+    if ($saved[2]) { $env:ORCH_TOOLS_DIR = $saved[2] } else { Remove-Item Env:\ORCH_TOOLS_DIR -ErrorAction SilentlyContinue }
+    Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-# Exercise the reader and cache JSON depths with 15 fully populated providers.
+# Exercise the reader and cache JSON depths with 10 fully populated providers.
 $catalog = Get-Content -LiteralPath "$PSScriptRoot/providers.json" -Raw | ConvertFrom-Json
 $script:Providers = [ordered]@{}
 $expanded = foreach ($entry in $catalog.PSObject.Properties) {
@@ -148,9 +158,9 @@ $expanded = foreach ($entry in $catalog.PSObject.Properties) {
 $snapshot = @{ Cards = @(ConvertTo-WidgetQuota @{ providers = $expanded }) } | ConvertTo-Json -Depth 7 | ConvertFrom-Json
 $encoded = ConvertTo-Json -InputObject @($snapshot.Cards) -Depth 5 -Compress
 $fullCards = @(ConvertFrom-WidgetQuotaJson $encoded)
-Assert-Equal $fullCards.Count 15 'Provider count'
-Assert-Equal $fullCards[14].Windows.Count 11 'Window count'
-Assert-Equal $fullCards[14].Windows[10].Confidence 'early' 'Cached confidence'
+Assert-Equal $fullCards.Count 10 'Provider count'
+Assert-Equal $fullCards[9].Windows.Count 11 'Window count'
+Assert-Equal $fullCards[9].Windows[10].Confidence 'early' 'Cached confidence'
 $bytes = [Text.Encoding]::UTF8.GetByteCount($encoded) + 2
 if ($bytes -ge 64KB) { throw 'Detailed reader output exceeds the Rust limit' }
-Write-Output "Details privacy, defaults and JSON round trip passed ($bytes bytes for 15 providers)."
+Write-Output "Details privacy, defaults and JSON round trip passed ($bytes bytes for 10 providers)."

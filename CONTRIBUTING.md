@@ -29,7 +29,7 @@ You need Windows 11. The README lists the tools under [Setup for developers](REA
 
 ## Rules for the code
 
-- Quota Desk only reads usage. Do not read, store or log passwords or tokens beyond what the existing readers do.
+- Quota Desk only reads usage. Read it only through a provider's own program or a documented address with the user's own key. Never open the sign-in that another app saved, and never store or log a key.
 - If a change contacts a new address or stores something new, add it to the [privacy page](docs/PRIVACY.md).
 - Screenshots use sample data only.
 - Never put secrets into files.

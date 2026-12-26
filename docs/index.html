@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quota Desk for Windows</title>
+<meta name="description" content="A free Windows 11 widget that shows how much of your Codex, Claude, Antigravity and GitHub Copilot limits you have used, and when they reset.">
+<link rel="canonical" href="https://dn-lx.github.io/quota-desk/">
+<meta property="og:title" content="Quota Desk for Windows">
+<meta property="og:description" content="See how much of your AI limits is left, right on your desktop. Free and open source.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://dn-lx.github.io/quota-desk/">
+<meta property="og:image" content="https://dn-lx.github.io/quota-desk/images/icon.png">
+<link rel="icon" href="images/icon.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1226);--ink:light-dark(#0d1833,#eef3ff);--soft:light-dark(#4a5672,#b3bfd9);--field:light-dark(#d9f5f4,#10283d);--line:light-dark(#c3cde0,#33415f);--link:light-dark(#0b57c2,#7cc4ff)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;line-height:1.08;letter-spacing:-.02em;margin:0;text-wrap:balance}
+h1{font-size:clamp(36px,5vw,60px);font-weight:700}
+h2{font-size:clamp(28px,3.4vw,42px);font-weight:700}
+h3{font-size:19px;line-height:1.3;margin:0 0 4px}
+p{margin:0;max-width:62ch}
+a{color:var(--link);text-underline-offset:3px}
+:focus-visible{outline:3px solid currentColor;outline-offset:3px;border-radius:6px}
+img{display:block;max-width:100%;height:auto}
+.wrap{max-width:1160px;margin-inline:auto;padding-inline:max(20px,4vw)}
+.band{padding-block:clamp(56px,8vw,104px)}
+
+.desk{color:#fff;background:linear-gradient(150deg,#1b62d6 0%,#1450b8 45%,#0b3183 100%);position:relative;overflow:hidden}
+.desk>svg{position:absolute;inset:0;width:100%;height:100%}
+.desk>.wrap,.bar{position:relative}
+.desk a{color:#fff}
+nav{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:center;padding-block:14px}
+nav a{min-height:44px;display:inline-flex;align-items:center;text-decoration:none;font-size:16px}
+nav a:hover{text-decoration:underline}
+nav .home{margin-right:auto;gap:10px;font-weight:700;font-size:18px}
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:clamp(28px,5vw,72px);align-items:center;padding-block:clamp(20px,3vw,40px) clamp(36px,5vw,64px)}
+.hero p{font-size:19px;margin-top:20px;max-width:34em}
+.hero .get{display:inline-flex;align-items:center;min-height:56px;margin-top:30px;padding:12px 28px;border-radius:12px;background:#fff;color:#0b2f78;font-weight:700;font-size:18px;text-decoration:none}
+.get:hover{background:#d9f5f4}.get:active{transform:translateY(1px)}
+.hero .fine{font-size:15px;margin-top:14px}
+.hero img{width:min(100%,400px);justify-self:end;border-radius:14px;box-shadow:0 26px 50px #04133a88}
+.bar{background:#0a1a3e;padding-block:6px}
+.bar .wrap{display:flex;align-items:center;gap:16px;min-height:52px}
+.bar span{margin-right:auto;font-size:15px}
+.bar img{width:250px;flex:none}
+
+.provs{list-style:none;padding:0;margin:32px 0 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:2px solid var(--ink)}
+.provs li{padding:18px 16px 0 0;font-size:16px;color:var(--soft)}
+.provs strong{display:block;color:var(--ink);font-size:19px}
+.lead{color:var(--soft);margin-top:14px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(32px,6vw,88px);align-items:center}
+.two img{border-radius:14px;width:min(100%,400px);justify-self:center}
+.field{background:var(--field)}
+.list{display:grid;gap:22px;margin-top:28px}
+ol{margin:32px 0 0;padding:0;list-style:none;counter-reset:s;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px}
+ol li{counter-increment:s}
+ol li::before{content:counter(s);display:block;font:700 44px/1 "Segoe UI Variable Display","Segoe UI",sans-serif;color:var(--link);margin-bottom:12px}
+.note{margin-top:40px;padding-top:24px;border-top:1px solid var(--line)}
+code{font:15px/1.5 "Cascadia Mono",Consolas,monospace;overflow-wrap:anywhere}
+details{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;font-weight:600;font-size:18px;padding:16px 0;min-height:44px}
+details p{padding-bottom:20px;color:var(--soft)}
+footer{background:#0a1a3e;color:#dbe6ff;font-size:16px;padding-block:36px}
+footer a{color:#fff;display:inline-flex;align-items:center;min-height:44px}
+footer div div{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:14px}
+@media(max-width:800px){.hero,.two{grid-template-columns:minmax(0,1fr)}.hero img{justify-self:center}.provs{grid-template-columns:repeat(2,minmax(0,1fr))}ol{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.bar span{display:none}.bar img{margin-inline:auto}nav .home{flex-basis:100%}}
+</style>
+</head>
+<body>
+<header class="desk">
+<svg viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path d="M420 700C500 420 760 180 1200 90V700Z" fill="#2f8cff" opacity=".45"/><path d="M640 700C720 500 900 330 1200 260V700Z" fill="#35d6e8" opacity=".45"/><path d="M850 700C910 580 1030 480 1200 440V700Z" fill="#6ff2b6" opacity=".55"/></svg>
+<div class="wrap">
+<nav aria-label="Main"><a class="home" href="#top"><img src="images/icon.png" width="32" height="32" alt="">Quota Desk</a><a href="#install">Install</a><a href="#privacy">Privacy</a><a href="https://github.com/dn-lx/quota-desk">Source code</a></nav>
+<main class="hero" id="top">
+<div>
+<h1>See how much of your AI limits is left</h1>
+<p>Quota Desk is a small widget for your Windows desktop. It shows what you have used of Codex / ChatGPT, Claude, Antigravity and GitHub Copilot, and when each limit resets.</p>
+<a class="get" href="https://github.com/dn-lx/quota-desk/releases/latest/download/QuotaDesk-x64-Setup.exe">Download for Windows 11</a>
+<p class="fine">Free and open source. About 49 MB, no administrator rights needed. <a href="#warning">Windows may show a warning.</a></p>
+</div>
+<img src="images/widget.png" width="880" height="1164" alt="The Quota Desk widget: the tightest limit at the top, then usage bars and reset times for each provider. Sample data.">
+</main>
+</div>
+<div class="bar"><div class="wrap"><span>The mini widget can sit on your taskbar, next to the clock.</span><img src="images/taskbar.png" width="374" height="60" alt="Mini widget on the taskbar with one usage ring per provider. Sample data."></div></div>
+</header>
+
+<section class="band"><div class="wrap">
+<h2>Every limit in one place</h2>
+<p class="lead">The limit closest to running out is always at the top. Readings refresh every five minutes.</p>
+<ul class="provs">
+<li><strong>Codex / ChatGPT</strong>5-hour and weekly limits</li>
+<li><strong>Claude</strong>5-hour and weekly limits</li>
+<li><strong>Antigravity</strong>5-hour and weekly limits per model group</li>
+<li><strong>GitHub Copilot</strong>Monthly chat, completions and premium requests</li>
+</ul>
+<p class="lead">You can turn on OpenRouter, DeepSeek, ElevenLabs and three more in Settings. They need your own key.</p>
+</div></section>
+
+<section class="band field"><div class="wrap two">
+<div>
+<h2>Know if it will last until the reset</h2>
+<div class="list">
+<div><h3>Your pace</h3><p>Click a provider to see whether you are ahead of or under an even pace, and an estimate of when a limit runs out.</p></div>
+<div><h3>Tokens and estimated cost</h3><p>See them per model, day and project, from the session logs on your computer. Cost uses public API prices. It is not what your subscription charges.</p></div>
+<div><h3>Provider incidents</h3><p>A mark appears on the card when Claude, OpenAI or GitHub reports a problem.</p></div>
+</div>
+</div>
+<img src="images/details.png" loading="lazy" width="880" height="1320" alt="Details of one provider: used and remaining share, reset time and pace for each limit. Sample data.">
+</div></section>
+
+<section class="band"><div class="wrap two">
+<img src="images/styles.png" loading="lazy" width="816" height="1072" alt="The style gallery with 17 themes">
+<div>
+<h2>17 styles, from Paper to Terminal</h2>
+<p class="lead">Hover over a style to try it on the widget. Click to keep it. The Windows style follows your light or dark mode.</p>
+</div>
+</div></section>
+
+<section class="band field" id="install"><div class="wrap">
+<h2>Install it in three steps</h2>
+<ol>
+<li><h3>Open the setup file</h3><p><a href="https://github.com/dn-lx/quota-desk/releases/latest/download/QuotaDesk-x64-Setup.exe">Download it</a> and open it. It installs for your Windows user only.</p></li>
+<li><h3>Choose your privacy settings</h3><p>Setup asks about automatic updates and provider incidents before it installs anything.</p></li>
+<li><h3>Open Quota Desk from Start</h3><p>It asks Codex, Claude Code, Antigravity and the GitHub Copilot CLI on your computer. If one is missing or signed out, its card has a button for it.</p></li>
+</ol>
+<div class="note" id="warning"><h3>If Windows shows “Windows protected your PC”</h3><p>Quota Desk is not code-signed yet, so Windows does not know the publisher. If you trust this project, select <b>More info</b>, then <b>Run anyway</b>. To check the file first, run <code>Get-FileHash QuotaDesk-x64-Setup.exe</code> in PowerShell and compare the result with the checksum on the <a href="https://github.com/dn-lx/quota-desk/releases/latest">release page</a>.</p></div>
+</div></section>
+
+<section class="band" id="privacy"><div class="wrap two" style="align-items:start">
+<div>
+<h2>Your usage stays between you and your provider</h2>
+<p class="lead">Quota Desk has no account, no server of its own, no advertising and no tracking. The project never receives your usage or keys.</p>
+<p class="lead"><a href="https://github.com/dn-lx/quota-desk/blob/main/docs/PRIVACY.md">Read the full privacy page</a></p>
+</div>
+<div>
+<details open><summary>How does it know my usage?</summary><p>It asks each provider's own program on your computer, such as Codex or Claude Code. For other providers it uses their documented address with a key you create. It never opens the sign-in that another app saved. Quota Desk has no partnership with the providers, so one of them can change or stop this.</p></details>
+<details><summary>Does it use up my limits?</summary><p>It asks for usage figures only. It does not send prompts to a model.</p></details>
+<details><summary>How does it update?</summary><p>It checks GitHub every hour, compares the download with its checksum and installs it. You can turn this off in setup or under Settings, Desktop.</p></details>
+<details><summary>How do I remove it?</summary><p>Open Windows Settings, then Apps, and uninstall Quota Desk. Your settings stay on the computer until you delete them. The privacy page lists the folders.</p></details>
+</div>
+</div></section>
+
+<footer><div class="wrap">
+<div><a href="https://github.com/dn-lx/quota-desk/issues/new?template=bug_report.yml">Report a problem</a><a href="https://github.com/dn-lx/quota-desk/blob/main/CHANGELOG.md">Changes</a><a href="https://github.com/dn-lx/quota-desk/blob/main/docs/CODE_SIGNING_POLICY.md">Code signing policy</a><a href="https://github.com/dn-lx/quota-desk/blob/main/LICENSE">MIT license</a></div>
+<p>Quota Desk is an independent project. It is not affiliated with Anthropic, OpenAI, Google or GitHub. All screenshots show sample data.</p>
+</div></footer>
+</body>
+</html>
