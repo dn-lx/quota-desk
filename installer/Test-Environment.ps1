@@ -13,6 +13,12 @@ $data = Join-Path $env:LOCALAPPDATA 'OrchestraWidget'
 $entry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Quota Desk'
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $failures = 0
+# Settings stays off the taskbar, so Windows reports no main window for its process.
+Add-Type -Namespace QuotaDeskTest -Name Window -MemberDefinition @'
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string windowClass, string title);
+[DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+public static bool Visible(string title) { return IsWindowVisible(FindWindow(null, title)); }
+'@
 
 # Every check runs, so one build shows all problems at once.
 function Test-Step([string]$Name, [scriptblock]$Check) {
@@ -78,9 +84,7 @@ function Test-FirstStart {
     Test-Step 'First start opens Settings' {
         Remove-Item -LiteralPath $data -Recurse -Force -ErrorAction SilentlyContinue
         Start-Process -FilePath "$directory\Quota Desk.exe"
-        $settings = Wait-Until 60 { Get-Process powershell -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like '*Quota Desk*' } }
-        Assert-That $settings 'The Settings window did not open.'
-        "$($settings.MainWindowTitle)"
+        Assert-That (Wait-Until 60 { [QuotaDeskTest.Window]::Visible('Set up Quota Desk') }) 'The Settings window did not open.'
         Get-Script 'Settings.ps1' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     }
 }
@@ -100,7 +104,7 @@ function Test-Readers([switch]$Offline) {
     Test-Step 'Token reader works without any history' { $null = Read-Script 'tokens.ps1' '-Provider', 'codex' }
     Test-Step 'Provider status' {
         $status = Read-Script 'status.ps1' | ConvertFrom-Json
-        $names = @($status.PSObject.Properties.Name)
+        $names = @($status.PSObject.Properties | ForEach-Object { $_.Name })
         if ($Offline) { Assert-That ($names.Count -eq 0) 'Expected no status without internet.' }
         else { Assert-That ($names.Count -gt 0) 'No status page could be read.' }
         $names -join ', '
@@ -122,7 +126,12 @@ function Test-Uninstall {
         Set-Startup $true "$directory\Quota Desk.exe"
         $code = Invoke-Setup "$directory\Uninstall.exe"
         Assert-That ($code -eq 0) "The uninstaller ended with code $code."
-        Assert-That (Wait-Until 60 { !(Test-Path -LiteralPath $directory) }) 'Files were left behind.'
+        if (!(Wait-Until 60 { !(Test-Path -LiteralPath $directory) })) {
+            $left = @(Get-ChildItem -LiteralPath $directory -Recurse -Force | ForEach-Object { $_.FullName.Substring($directory.Length) })
+            $programs = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'quota|webview|powershell|node|setup|Un_' } |
+                ForEach-Object { "$($_.Name) $($_.ProcessId) parent $($_.ParentProcessId)" })
+            throw "Left behind: $($left.Count) items: $(($left | Select-Object -First 12) -join ', '). Running: $($programs -join ', ')"
+        }
         Assert-That (!(Test-Path -LiteralPath $entry)) 'The entry in Windows settings was left behind.'
         Assert-That (!(Get-ItemProperty -Path $run -Name 'Quota Desk' -ErrorAction SilentlyContinue)) 'Start with Windows was left behind.'
         Assert-That (!(Get-Process quota-desk -ErrorAction SilentlyContinue)) 'The widget still runs.'
@@ -201,6 +210,7 @@ switch ($Scenario) {
         Test-FirstStart; Test-Start; Test-Readers -Offline
         Test-Step 'The updater fails quietly' {
             '{"mini":true}' | Set-Content -LiteralPath "$data\view-options.json" -Encoding ASCII
+            $ErrorActionPreference = 'Continue'   # Its error text is expected here.
             $null = & $powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$directory\widget\update.ps1" 2>$null
             Assert-That ($LASTEXITCODE -ne 0) 'It reported success without internet.'
             Assert-That (Get-Process quota-desk -ErrorAction SilentlyContinue) 'The widget closed.'
