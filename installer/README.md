@@ -22,7 +22,7 @@ Use `-TestIdentity` for install, upgrade, and uninstall checks alongside an exis
 ## Publish a release
 
 1. On `develop`, set the new version in `Build-Installer.ps1` and add it to [CHANGELOG.md](../CHANGELOG.md). Merge `develop` into `main`.
-2. On `main`, push a tag with the same version, such as `v1.2.3`. The Installer workflow builds and tests setup, then creates a **draft** release with `QuotaDesk-x64-Setup.exe` and `QuotaDesk-x64-Setup.exe.sha256`.
+2. On `main`, push a tag with the same version, such as `v1.2.3`. The Installer workflow builds setup, tests it on several kinds of Windows computers ([Test-Environment.ps1](Test-Environment.ps1)), then creates a **draft** release with `QuotaDesk-x64-Setup.exe` and `QuotaDesk-x64-Setup.exe.sha256`.
 3. Install that setup on a Windows 11 PC, write the release notes and publish the draft.
 
 Publishing sends the update to every installed copy within about an hour. Keep both file names, because the updater and the download link in the [project README](../README.md) use them. Do not mark the release as a pre-release, or neither will find it.

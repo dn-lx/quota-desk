@@ -58,9 +58,46 @@ jobs:
           path: .orchestra/publish/
           if-no-files-found: error
 
+  # The finished setup on other kinds of computers.
+  environments:
+    needs: build
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows 11 on ARM, os: windows-11-arm, scenario: Fresh }
+          - { name: German Windows settings, os: windows-2025, scenario: Fresh, culture: de-DE, zone: W. Europe Standard Time }
+          - { name: Turkish Windows settings, os: windows-2025, scenario: Fresh, culture: tr-TR, zone: Turkey Standard Time }
+          - { name: Arabic Windows settings, os: windows-2025, scenario: Fresh, culture: ar-SA, zone: Arab Standard Time }
+          - { name: Unusual user name, os: windows-2025, scenario: Folder }
+          - { name: Upgrade from the published version, os: windows-2025, scenario: Upgrade }
+          - { name: Automatic update, os: windows-2025, scenario: Updater }
+          - { name: No internet, os: windows-2025, scenario: Offline }
+          - { name: Windows older than 11, os: windows-2022, scenario: OldWindows }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: QuotaDesk-x64-Setup
+          path: setup
+      - name: Use other regional settings
+        if: matrix.culture
+        shell: powershell
+        run: |
+          Set-Culture ${{ matrix.culture }}
+          Set-TimeZone -Id '${{ matrix.zone }}'
+      - name: Install and use Quota Desk
+        shell: powershell
+        run: ./installer/Test-Environment.ps1 -Setup setup/QuotaDesk-x64-Setup.exe -Scenario ${{ matrix.scenario }}
+
   draft:
     if: github.ref_type == 'tag'
-    needs: build
+    needs: [build, environments]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
