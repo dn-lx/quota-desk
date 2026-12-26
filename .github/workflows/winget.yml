@@ -1,0 +1,56 @@
+name: WinGet package
+
+# Installs the published release from the prepared WinGet files. Nothing is submitted to WinGet.
+on:
+  push:
+    branches: [develop]
+    paths: ['packaging/winget/**.yaml', '.github/workflows/winget.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate the package files
+        run: |
+          winget --version
+          $folder = Get-ChildItem packaging/winget -Directory | Sort-Object { [version]$_.Name } | Select-Object -Last 1
+          "MANIFEST=$($folder.FullName)", "VERSION=$($folder.Name)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          winget validate --manifest $folder.FullName --disable-interactivity
+          if ($LASTEXITCODE) { throw "Validation failed ($LASTEXITCODE)." }
+          winget settings --enable LocalManifestFiles
+          if ($LASTEXITCODE) { throw 'Local package files could not be allowed.' }
+      - name: Install with WinGet
+        run: |
+          winget install --manifest $env:MANIFEST --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
+          if ($LASTEXITCODE) { throw "Installation failed ($LASTEXITCODE)." }
+          $entry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Quota Desk'
+          if ($entry.DisplayVersion -ne $env:VERSION -or $entry.DisplayName -ne 'Quota Desk' -or $entry.Publisher -ne 'dn-lx') { throw 'The Installed apps entry differs from the package files.' }
+          winget list --name 'Quota Desk' --exact --accept-source-agreements --disable-interactivity
+          if ($LASTEXITCODE) { throw 'WinGet does not list Quota Desk.' }
+      - name: Start it
+        run: |
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\Quota Desk'
+          & "$app\widget\Launch.ps1" -Interface tauri
+          Start-Sleep -Seconds 15
+          if (!(Get-Process quota-desk -ErrorAction SilentlyContinue)) { throw 'The widget is not running.' }
+          'The widget is running.'
+      - name: Uninstall with WinGet
+        run: |
+          winget uninstall --manifest $env:MANIFEST --silent --accept-source-agreements --disable-interactivity
+          if ($LASTEXITCODE) { throw "Uninstall failed ($LASTEXITCODE)." }
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\Quota Desk'
+          for ($i = 0; $i -lt 30 -and (Test-Path -LiteralPath $app); $i++) { Start-Sleep -Seconds 1 }
+          if (Test-Path -LiteralPath $app) { Get-ChildItem -LiteralPath $app -Recurse | Select-Object -First 20 FullName; throw 'Files were left behind.' }
+          if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Quota Desk') { throw 'The Installed apps entry was left behind.' }
+          'Removed completely.'
