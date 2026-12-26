@@ -151,6 +151,33 @@ try {
 }
 'Provider status checks passed.'
 
+$localAppData = $env:LOCALAPPDATA
+$env:LOCALAPPDATA = Join-Path ([IO.Path]::GetTempPath()) ("QuotaDesk-choices-{0}" -f [Guid]::NewGuid())
+try {
+    $choices = "$PSScriptRoot/../installer/Setup-Choices.ps1"
+    $options = Join-Path $env:LOCALAPPDATA 'OrchestraWidget/view-options.json'
+    & $choices
+    Assert-Widget ($LASTEXITCODE -eq 13) 'Setup offers both choices as on at first'
+    & $choices -Updates 1 -Incidents 1
+    Assert-Widget ($LASTEXITCODE -eq 0 -and !(Test-Path -LiteralPath $options)) 'Setup writes nothing when nothing changed'
+    & $choices -Updates 0 -Incidents 1
+    Assert-Widget ($LASTEXITCODE -eq 0 -and (Get-Content -LiteralPath $options -Raw | ConvertFrom-Json).autoUpdate -eq $false) 'Setup saves switched-off updates'
+    & $choices
+    Assert-Widget ($LASTEXITCODE -eq 12) 'Setup shows the saved choice again'
+    [IO.File]::WriteAllText($options, '{"mini":true,"taskbar":true,"autoUpdate":false}')
+    & $choices -Updates 1 -Incidents 0
+    $saved = Get-Content -LiteralPath $options -Raw | ConvertFrom-Json
+    Assert-Widget ($saved.mini -and $saved.taskbar -and $saved.autoUpdate -and $saved.providerStatus -eq $false) 'Setup keeps the other Desktop settings'
+    [IO.File]::WriteAllText($options, 'damaged')
+    & $choices -Updates 0 -Incidents 0
+    & $choices
+    Assert-Widget ($LASTEXITCODE -eq 10) 'Setup replaces a damaged file'
+} finally {
+    Remove-Item -LiteralPath $env:LOCALAPPDATA -Recurse -Force -ErrorAction SilentlyContinue
+    $env:LOCALAPPDATA = $localAppData
+}
+'Setup choice checks passed.'
+
 $testKey = 'HKCU:\Software\QuotaDeskStartupTest'
 try {
     . "$PSScriptRoot/startup.ps1" -Key $testKey

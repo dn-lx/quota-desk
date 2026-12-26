@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory)][string]$MakeNsis,
     [Parameter(Mandatory)][string]$WebViewBootstrapper,
     [Parameter(Mandatory)][string]$NodeDistribution,
-    [string]$Version = '0.5.4',
+    [string]$Version = '0.5.5',
     [switch]$TestIdentity,
     [switch]$Sign
 )
@@ -13,6 +13,9 @@ $root = Split-Path -Parent $PSScriptRoot
 $output = Join-Path $root '.orchestra/release'
 $stage = Join-Path $output ('stage-' + [Guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Force $stage
+$widgetFile = "$root/.orchestra/widget-tauri/quota-desk.exe"
+$widgetVersion = (Get-Item -LiteralPath $widgetFile).VersionInfo.ProductVersion
+if ($widgetVersion -ne $Version) { throw "The widget has version $widgetVersion, not $Version. Run widget/Publish-Tauri.ps1 -Version $Version first." }
 $sig = Get-AuthenticodeSignature -FilePath $WebViewBootstrapper
 if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
     throw 'Use an Authenticode-verified Microsoft WebView2 bootstrapper.'
@@ -38,7 +41,7 @@ Copy-Item -LiteralPath "$root/widget/tauri/src-tauri/icons/icon.ico" -Destinatio
 Copy-Item -LiteralPath "$root/scripts/lib/orchestra.ps1" -Destination $libraries
 $null = New-Item -ItemType File -Path (Join-Path $widget 'installed.marker')
 Set-Content -LiteralPath (Join-Path $widget 'version.txt') -Value $Version -Encoding ASCII
-Copy-Item -LiteralPath "$root/.orchestra/widget-tauri/quota-desk.exe" -Destination $tauri
+Copy-Item -LiteralPath $widgetFile -Destination $tauri
 Copy-Item -LiteralPath $node,(Join-Path $NodeDistribution 'LICENSE') -Destination $runtime
 # TokScale's npm package has no license file, and its MIT license must travel with every copy.
 Copy-Item -LiteralPath "$PSScriptRoot/runtime/TokScale-LICENSE.txt" -Destination $runtime
@@ -54,7 +57,10 @@ if ($LASTEXITCODE) { throw 'Bundled TokScale could not start.' }
 $compiler = Join-Path ([Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()) 'csc.exe'
 $launcher = Join-Path $stage 'Quota Desk.exe'
 $icon = Join-Path $iconDir 'icon.ico'
-& $compiler /nologo /target:winexe /reference:System.Windows.Forms.dll "/win32icon:$icon" "/out:$launcher" (Join-Path $root 'widget\ShortcutLauncher.cs')
+$versionSource = Join-Path $output 'LauncherVersion.cs'
+"[assembly: System.Reflection.AssemblyVersion(`"$Version.0`")]", "[assembly: System.Reflection.AssemblyInformationalVersion(`"$Version`")]" |
+    Set-Content -LiteralPath $versionSource -Encoding ASCII
+& $compiler /nologo /target:winexe /reference:System.Windows.Forms.dll "/win32icon:$icon" "/out:$launcher" (Join-Path $root 'widget\ShortcutLauncher.cs') $versionSource
 if ($LASTEXITCODE) { throw 'Could not compile the installed launcher.' }
 
 # Setup's side and header pictures, drawn from the app icon.

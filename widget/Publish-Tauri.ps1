@@ -1,5 +1,10 @@
-param([switch]$PortableToolchain, [string]$Destination = (Join-Path $PSScriptRoot '../.orchestra/widget-tauri'))
+param([switch]$PortableToolchain, [string]$Destination = (Join-Path $PSScriptRoot '../.orchestra/widget-tauri'), [string]$Version)
 $ErrorActionPreference = 'Stop'
+# The version is written once, in the installer's build script.
+if (!$Version) {
+    $line = Select-String -LiteralPath (Join-Path $PSScriptRoot '../installer/Build-Installer.ps1') -Pattern "\`$Version = '([\d.]+)'"
+    $Version = $line.Matches[0].Groups[1].Value
+}
 if ($PortableToolchain) {
     $root = Join-Path $env:LOCALAPPDATA 'orch-tools'
     $sdk = Join-Path $root 'widget-xwin/sdk'
@@ -23,7 +28,9 @@ if ($PortableToolchain) {
 }
 $project = Join-Path $PSScriptRoot tauri
 Push-Location $project
+$tauriConfig = $env:TAURI_CONFIG
 try {
+    $env:TAURI_CONFIG = ConvertTo-Json @{ version = $Version } -Compress
     npm.cmd run build
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
     cargo build --manifest-path src-tauri/Cargo.toml --release --locked
@@ -34,4 +41,7 @@ try {
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
     $executable = Join-Path $metadata.target_directory 'release/quota-desk.exe'
     Copy-Item -LiteralPath $executable -Destination $destination -Force
-} finally { Pop-Location }
+} finally {
+    $env:TAURI_CONFIG = $tauriConfig
+    Pop-Location
+}

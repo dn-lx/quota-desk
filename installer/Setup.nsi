@@ -1,12 +1,14 @@
 Unicode true
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
+!include "nsDialogs.nsh"
 !include "x64.nsh"
 
 !ifndef PRODUCT
   !define PRODUCT "Quota Desk"
 !endif
 !define APPICON "$INSTDIR\icons\QuotaDesk-${VERSION}.ico"
+!define PRIVACY "https://github.com/dn-lx/quota-desk/blob/main/docs/PRIVACY.md"
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT}"
 Name "${PRODUCT}"
 OutFile "${OUTPUT}"
@@ -30,6 +32,7 @@ VIAddVersionKey "FileVersion" "${VERSION}"
 !define MUI_HEADERIMAGE_UNBITMAP "${ART}\header.bmp"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Quota Desk.exe"
 !insertmacro MUI_PAGE_WELCOME
+Page custom PrivacyPage PrivacyPageLeave
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
@@ -48,6 +51,63 @@ Function .onInit
     MessageBox MB_ICONSTOP "Quota Desk requires 64-bit Windows 11." /SD IDOK
     Abort
   ${EndIf}
+FunctionEnd
+
+; Empty until the privacy page is shown, so a silent installation or update leaves the choices alone.
+Var Updates
+Var Incidents
+Var UpdatesBox
+Var IncidentsBox
+
+!macro SetupChoices ARGUMENTS
+  InitPluginsDir
+  File "/oname=$PLUGINSDIR\Setup-Choices.ps1" "${__FILEDIR__}\Setup-Choices.ps1"
+  nsExec::Exec '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\Setup-Choices.ps1" ${ARGUMENTS}'
+  Pop $0
+!macroend
+
+Function PrivacyPage
+  ${If} $Updates == ""
+    !insertmacro SetupChoices ""
+    StrCpy $Updates 1
+    StrCpy $Incidents 1
+    ${If} $0 == 10
+    ${OrIf} $0 == 12
+      StrCpy $Updates 0
+    ${EndIf}
+    ${If} $0 == 10
+    ${OrIf} $0 == 11
+      StrCpy $Incidents 0
+    ${EndIf}
+  ${EndIf}
+  !insertmacro MUI_HEADER_TEXT "Privacy" "What Quota Desk reads and sends."
+  nsDialogs::Create 1018
+  Pop $0
+  ${NSD_CreateLabel} 0 0 100% 50u "Quota Desk has no account, server or tracking of its own. To show your usage, it reads the sign-ins of your AI providers on this computer and sends each one only to its own provider. Codex, Claude, Antigravity and GitHub Copilot are on at first. You can change this in Settings, under Providers.$\r$\n$\r$\nOpening a provider's details also downloads public price lists."
+  Pop $0
+  ${NSD_CreateLink} 0 54u 100% 10u "Read the privacy policy"
+  Pop $0
+  ${NSD_OnClick} $0 OpenPrivacyPolicy
+  ${NSD_CreateCheckbox} 0 74u 100% 10u "Install &updates automatically"
+  Pop $UpdatesBox
+  ${NSD_CreateLabel} 12u 85u 95% 10u "Asks GitHub for a new version every hour."
+  Pop $0
+  ${NSD_CreateCheckbox} 0 100u 100% 10u "Show provider &incidents"
+  Pop $IncidentsBox
+  ${NSD_CreateLabel} 12u 111u 95% 10u "Reads the public status pages of Claude, OpenAI and GitHub."
+  Pop $0
+  ${NSD_SetState} $UpdatesBox $Updates
+  ${NSD_SetState} $IncidentsBox $Incidents
+  nsDialogs::Show
+FunctionEnd
+
+Function PrivacyPageLeave
+  ${NSD_GetState} $UpdatesBox $Updates
+  ${NSD_GetState} $IncidentsBox $Incidents
+FunctionEnd
+
+Function OpenPrivacyPolicy
+  ExecShell "open" "${PRIVACY}"
 FunctionEnd
 
 !macro StopQuotaDesk
@@ -107,6 +167,12 @@ Section "Quota Desk" MainFiles
   SetErrorLevel 2
   Abort
 files_copied:
+  ${If} $Updates != ""
+    !insertmacro SetupChoices "-Updates $Updates -Incidents $Incidents"
+    ${If} $0 != 0
+      MessageBox MB_ICONEXCLAMATION "Setup could not save your privacy choices. Set them in Quota Desk, in Settings under Desktop." /SD IDOK
+    ${EndIf}
+  ${EndIf}
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayName" "${PRODUCT}"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayVersion" "${VERSION}"

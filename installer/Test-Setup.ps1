@@ -26,6 +26,10 @@ foreach ($file in 'Quota Desk.exe', 'Uninstall.exe', 'LICENSE', 'editions\tauri\
 $installed = Get-ItemProperty -LiteralPath $entry
 $version = (Get-Content -LiteralPath (Join-Path $directory 'widget\version.txt') -Raw).Trim()
 Assert-Setup ($installed.DisplayVersion -eq $version) 'The version in Windows does not match the installed files.'
+foreach ($file in $Setup, "$directory\Quota Desk.exe", "$directory\Uninstall.exe", "$directory\editions\tauri\quota-desk.exe") {
+    $info = (Get-Item -LiteralPath $file).VersionInfo
+    Assert-Setup ("$($info.ProductVersion)".Trim() -eq $version -and "$($info.ProductName)".Trim() -like 'Quota Desk*') "$file says $($info.ProductName) $($info.ProductVersion), not Quota Desk $version."
+}
 Assert-Setup ($installed.QuietUninstallString -eq "`"$directory\Uninstall.exe`" /S") 'The silent uninstall command is missing.'
 Assert-Setup (Test-Path -LiteralPath $shortcut) 'The Start menu shortcut is missing.'
 

@@ -2,11 +2,17 @@
 
 **Status: planned, not active.** Quota Desk builds are not signed today, so Windows SmartScreen may warn you when you open setup.
 
-The project plans to apply to [SignPath Foundation](https://signpath.org/), which offers free code signing to open-source projects. It has not been accepted, and no certificate has been issued. If that changes, this page will say so and name the certificate.
+The project plans to use [SignPath Foundation](https://signpath.org/), which offers free code signing to open-source projects. It has not been accepted yet, and no certificate has been issued. Once it is, this page, the [project README](../README.md#code-signing-policy) and every signed release will say:
+
+> Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+Windows will then show SignPath Foundation as the publisher of Quota Desk.
 
 ## What will be signed
 
 Only the Quota Desk setup file and the programs built from the source code in this repository. Setup also contains software from other projects, such as Node.js, quota-axi, TokScale and Microsoft's WebView2 installer. Quota Desk will not sign those files as its own.
+
+Every program built from this repository carries the product name Quota Desk and the version of its release. The build stops if they differ.
 
 ## How a release is built
 
