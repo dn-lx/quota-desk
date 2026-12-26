@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)][string]$Setup,
-    [Parameter(Mandatory)][ValidateSet('Fresh', 'Folder', 'Upgrade', 'Updater', 'Offline', 'OldWindows')][string]$Scenario
+    [Parameter(Mandatory)][ValidateSet('Fresh', 'Choices', 'Folder', 'Upgrade', 'Updater', 'Offline', 'OldWindows')][string]$Scenario
 )
 # Uses Quota Desk the way a person would, in one kind of environment. Only for throwaway build machines:
 # it installs and removes the real product, replaces its settings and stops its programs.
@@ -17,6 +17,10 @@ $failures = 0
 Add-Type -Namespace QuotaDeskTest -Name Window -MemberDefinition @'
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string windowClass, string title);
 [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+[DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr first, IntPtr second);
+[DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr first, IntPtr second);
+public static bool Checked(int window) { return SendMessage((IntPtr)window, 0xF0, IntPtr.Zero, IntPtr.Zero) == (IntPtr)1; }
+public static void Click(int window) { PostMessage((IntPtr)window, 0xF5, IntPtr.Zero, IntPtr.Zero); }
 public static bool Visible(string title) { return IsWindowVisible(FindWindow(null, title)); }
 '@
 
@@ -147,6 +151,45 @@ function Install-Current([string]$Arguments = '/S') {
     }
 }
 
+# Clicks through setup's windows. $Off names the choices to switch off on the privacy page.
+function Invoke-SetupWindow([string[]]$Off, [hashtable]$Expected) {
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    $process = Start-Process -FilePath $Setup -PassThru
+    $null = $process.Handle
+    function Find-Control([string]$Name, [int]$Seconds = 30) {
+        $found = Wait-Until $Seconds {
+            $process.Refresh()
+            if ($process.HasExited -or $process.MainWindowHandle -eq 0) { return }
+            [Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle).FindAll([Windows.Automation.TreeScope]::Descendants,
+                [Windows.Automation.Condition]::TrueCondition) |
+                Where-Object { $_.Current.Name.Replace('&', '') -like $Name -and $_.Current.IsEnabled -and !$_.Current.IsOffscreen } | Select-Object -First 1
+        }
+        Assert-That $found "Setup does not show '$Name'."
+        $found.Current.NativeWindowHandle
+    }
+    function Invoke-Button([string]$Name, [int]$Seconds = 30) {
+        [QuotaDeskTest.Window]::Click((Find-Control $Name $Seconds))
+    }
+    try {
+        Invoke-Button 'Next >'
+        $null = Find-Control '*Read the privacy policy*'
+        foreach ($name in 'Install updates automatically', 'Show provider incidents') {
+            $checked = [QuotaDeskTest.Window]::Checked((Find-Control $name))
+            Assert-That ($checked -eq $Expected[$name]) "'$name' is $(if ($checked) { 'on' } else { 'off' })."
+            if ($Off -contains $name) {
+                Invoke-Button $name
+                Assert-That (Wait-Until 10 { ![QuotaDeskTest.Window]::Checked((Find-Control $name)) }) "'$name' stays on."
+            }
+        }
+        Invoke-Button 'Next >'
+        Invoke-Button 'Install'
+        if ([QuotaDeskTest.Window]::Checked((Find-Control '*Run Quota Desk' 180))) { Invoke-Button '*Run Quota Desk' }
+        Invoke-Button 'Finish'
+        Assert-That ($process.WaitForExit(30000)) 'Setup did not close.'
+        Assert-That ($process.ExitCode -eq 0) "Setup ended with code $($process.ExitCode)."
+    } finally { if (!$process.HasExited) { $process.Kill() } }
+}
+
 $windows = Get-CimInstance Win32_OperatingSystem
 "$($windows.Caption) build $($windows.BuildNumber), $env:PROCESSOR_ARCHITECTURE, $((Get-Culture).Name), $((Get-TimeZone).Id)"
 
@@ -159,6 +202,30 @@ switch ($Scenario) {
             }
         }
         Install-Current; Test-FirstStart; Test-Start; Test-Readers; Test-Uninstall
+    }
+    'Choices' {
+        $names = 'Install updates automatically', 'Show provider incidents'
+        Test-Step 'Setup shows the privacy page and saves its choices' {
+            Remove-Item -LiteralPath $data -Recurse -Force -ErrorAction SilentlyContinue
+            Invoke-SetupWindow $names @{ $names[0] = $true; $names[1] = $true }
+            $views = Get-Content -LiteralPath "$data\view-options.json" -Raw | ConvertFrom-Json
+            Assert-That ($views.autoUpdate -eq $false -and $views.providerStatus -eq $false) 'The choices were not saved.'
+        }
+        Test-FirstStart
+        # The first start test begins without settings, so these are saved again.
+        $null = New-Item -ItemType Directory -Force $data
+        '{"mini":true,"autoUpdate":false}' | Set-Content -LiteralPath "$data\view-options.json" -Encoding ASCII
+        Test-Step 'Setup shows earlier choices again and keeps the other settings' {
+            Invoke-SetupWindow @($names[1]) @{ $names[0] = $false; $names[1] = $true }
+            $views = Get-Content -LiteralPath "$data\view-options.json" -Raw | ConvertFrom-Json
+            Assert-That ($views.mini -and $views.autoUpdate -eq $false -and $views.providerStatus -eq $false) 'The settings are wrong.'
+        }
+        Test-Step 'A silent update leaves the choices alone' {
+            Assert-That ((Invoke-Setup $Setup) -eq 0) 'Setup failed.'
+            $views = Get-Content -LiteralPath "$data\view-options.json" -Raw | ConvertFrom-Json
+            Assert-That ($views.mini -and $views.autoUpdate -eq $false -and $views.providerStatus -eq $false) 'The settings changed.'
+        }
+        Test-Uninstall
     }
     'Folder' {
         # A Windows user name may hold accents, other alphabets, spaces and an apostrophe.

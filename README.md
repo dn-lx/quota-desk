@@ -80,7 +80,7 @@ Open a [bug report](https://github.com/dn-lx/quota-desk/issues/new?template=bug_
 
 ## Code signing policy
 
-Signing is planned but not active. See the [code signing policy](docs/CODE_SIGNING_POLICY.md).
+Quota Desk plans to use free code signing from [SignPath Foundation](https://signpath.org/). It is not active yet, so the builds are unsigned. See the [code signing policy](docs/CODE_SIGNING_POLICY.md).
 
 ## Run from source
 

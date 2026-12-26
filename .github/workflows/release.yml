@@ -72,6 +72,7 @@ jobs:
           - { name: German Windows settings, os: windows-2025, scenario: Fresh, culture: de-DE, zone: W. Europe Standard Time }
           - { name: Turkish Windows settings, os: windows-2025, scenario: Fresh, culture: tr-TR, zone: Turkey Standard Time }
           - { name: Arabic Windows settings, os: windows-2025, scenario: Fresh, culture: ar-SA, zone: Arab Standard Time }
+          - { name: Setup windows and privacy choices, os: windows-2025, scenario: Choices }
           - { name: Unusual user name, os: windows-2025, scenario: Folder }
           - { name: Upgrade from the published version, os: windows-2025, scenario: Upgrade }
           - { name: Automatic update, os: windows-2025, scenario: Updater }

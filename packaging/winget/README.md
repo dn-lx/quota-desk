@@ -1,6 +1,6 @@
 # WinGet package
 
-These files describe the v0.5.4 release for [WinGet](https://github.com/microsoft/winget-pkgs). They are prepared but **not submitted**.
+These files describe the v0.5.4 release for [WinGet](https://github.com/microsoft/winget-pkgs). They were submitted on 26 December 2026 and wait for Microsoft's review: [microsoft/winget-pkgs#518100](https://github.com/microsoft/winget-pkgs/pull/518100).
 
 To submit a release, on Windows 11:
 
