@@ -29,90 +29,23 @@ Assert-Widget (($ordered.Used -join ',') -eq '10,70,60,80') 'Antigravity must ke
 Assert-Widget ($cards[3].Status -eq 'Usage unavailable' -and !$cards[3].Windows.Count) 'Missing provider must have no bars'
 'Widget fixture checks passed.'
 
-# OpenCode's sign-in file is redirected for the providers that read it, and only for them.
-. "$PSScriptRoot/../scripts/lib/orchestra.ps1"
-$sandbox = Join-Path ([IO.Path]::GetTempPath()) ("QuotaDesk-opencode-{0}" -f [Guid]::NewGuid())
-$saved = $env:USERPROFILE, $env:LOCALAPPDATA, $env:XDG_DATA_HOME, $env:ORCH_TOOLS_DIR
-try {
-    $null = New-Item -ItemType Directory -Force "$sandbox\home\.local\share\opencode", "$sandbox\local"
-    $env:USERPROFILE = "$sandbox\home"; $env:LOCALAPPDATA = "$sandbox\local"; $env:ORCH_TOOLS_DIR = $sandbox
-    Remove-Item Env:XDG_DATA_HOME -ErrorAction SilentlyContinue
-    Assert-Widget (!(Get-OpenCodeDataHome)) 'No redirect without an OpenCode sign-in file'
-    [IO.File]::WriteAllText("$sandbox\home\.local\share\opencode\auth.json", '{}')
-    Assert-Widget ((Get-OpenCodeDataHome) -eq "$sandbox\home\.local\share") 'Expected the OpenCode data folder'
-    # A stand-in reader that reports which data folder each requested provider saw.
-    [IO.File]::WriteAllText("$sandbox\reader.ps1", '$rows = foreach ($id in $args[2] -split ",") { @{ provider = $id; seen = [string]$env:XDG_DATA_HOME } }; @{ providers = @($rows) } | ConvertTo-Json -Depth 4')
-    $shell = (Get-Process -Id $PID).Path
-    function Invoke-Stub { & $shell -NoProfile -ExecutionPolicy Bypass -File "$sandbox\reader.ps1" @args }
-    $reading = Get-QuotaReading @('codex', 'opencode-go', 'devin', 'zai') 'Invoke-Stub' 'reader'
-    $seen = @{}; foreach ($row in $reading.providers) { $seen[$row.provider] = $row.seen }
-    Assert-Widget ($seen.Count -eq 4) 'Expected one merged reading'
-    Assert-Widget ($seen['codex'] -eq '' -and $seen['devin'] -eq '') 'Other providers must keep their own data folder'
-    Assert-Widget ($seen['opencode-go'] -eq "$sandbox\home\.local\share" -and $seen['zai'] -eq $seen['opencode-go']) 'OpenCode readers must see the sign-in folder'
-    Assert-Widget (!$env:XDG_DATA_HOME) 'The redirect must not stay set'
-    $only = Get-QuotaReading @('opencode-go') 'Invoke-Stub' 'reader'
-    Assert-Widget (@($only.providers).Count -eq 1 -and $only.providers[0].seen) 'OpenCode alone must be redirected'
-    foreach ($reply in 'not json', '{"schemaVersion":5}') {
-        $stub = 'if ($args[2] -eq "opencode-go") { Get-Content "$PSScriptRoot\reply.txt" -Raw } else { Get-Content "$PSScriptRoot\codex.json" -Raw }'
-        [IO.File]::WriteAllText("$sandbox\reader.ps1", $stub)
-        [IO.File]::WriteAllText("$sandbox\reply.txt", $reply)
-        [IO.File]::WriteAllText("$sandbox\codex.json", '{"providers":[{"provider":"codex"}]}')
-        $kept = Get-QuotaReading @('codex', 'opencode-go') 'Invoke-Stub' 'reader'
-        Assert-Widget (@($kept.providers).Count -eq 1 -and $kept.providers[0].provider -eq 'codex') 'A failed OpenCode read must keep the other readings'
-        Assert-Widget (!$env:XDG_DATA_HOME) 'The redirect must not stay set after a failure'
-    }
-    [IO.File]::WriteAllText("$sandbox\reader.ps1", '@{ providers = @(@{ provider = "agy"; seen = [string]$env:AGY_CLI_DISABLE_AUTO_UPDATE }) } | ConvertTo-Json -Depth 4')
-    $quiet = Get-QuotaReading @('agy') 'Invoke-Stub' 'reader'
-    Assert-Widget ($quiet.providers[0].seen -eq 'true') 'The reading must not let agy start its updater'
-    Assert-Widget ($env:AGY_CLI_DISABLE_AUTO_UPDATE -ne 'true') 'The updater setting must not stay set'
-    $null = New-Item -ItemType Directory -Force "$sandbox\local\opencode"
-    [IO.File]::WriteAllText("$sandbox\local\opencode\auth.json", '{}')
-    Assert-Widget (!(Get-OpenCodeDataHome)) 'A file the reader already finds needs no redirect'
-} finally {
-    $env:USERPROFILE, $env:LOCALAPPDATA, $env:XDG_DATA_HOME, $env:ORCH_TOOLS_DIR = $saved
-    Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
-}
-'OpenCode sign-in folder checks passed.'
+function Get-OneCard($Json) { @(ConvertTo-WidgetQuota ($Json | ConvertFrom-Json))[0] }
+$missing = Get-OneCard '{"providers":[{"provider":"codex","state":{"status":"program_missing"},"windows":[]}]}'
+Assert-Widget ($missing.Status -eq 'Provider app not found') 'A missing provider program must be named as the cause'
+$signedOut = Get-OneCard '{"providers":[{"provider":"codex","state":{"status":"auth_required"},"windows":[]}]}'
+Assert-Widget ($signedOut.Status -eq 'Sign in to read usage') 'A signed-out provider must ask for a sign-in'
+$balance = Get-OneCard '{"providers":[{"provider":"codex","state":{"status":"fresh"},"windows":[],"credits":{"remaining":8.03,"unit":"USD"}}]}'
+Assert-Widget ($balance.Status -eq 'Current' -and $balance.Credits -ceq '8.03 USD') 'A balance without a limit is a current reading'
 
-. "$PSScriptRoot/QuotaTools.ps1"
-function New-TestProcess($Name, $Path, $CommandLine) {
-    [pscustomobject]@{ Name = $Name; ExecutablePath = $Path; CommandLine = $CommandLine }
+$catalog = Get-Content -LiteralPath "$PSScriptRoot/providers.json" -Raw | ConvertFrom-Json
+$actions = Get-Content -LiteralPath "$PSScriptRoot/provider-sign-in.json" -Raw | ConvertFrom-Json
+$ids = @($catalog.PSObject.Properties.Value | Sort-Object)
+Assert-Widget (($ids -join ',') -ceq (@($actions.PSObject.Properties.Name | Sort-Object) -join ',')) 'Every provider needs sign-in instructions'
+foreach ($side in 'dark', 'light') {
+    $files = @(Get-ChildItem -LiteralPath "$PSScriptRoot/logos/variants/$side" -Filter *.png | ForEach-Object BaseName | Sort-Object)
+    Assert-Widget (($ids -join ',') -ceq ($files -join ',')) "Every provider needs one $side logo"
 }
-$desktop = @(
-    New-TestProcess 'claude.exe' 'C:\Program Files\WindowsApps\Claude_1.0_x64__abc\app\Claude.exe' ''
-    New-TestProcess 'claude.exe' 'C:\Users\a\AppData\Local\Claude-Data\claude_abc\claude-code\2.0.0\claude.exe' ''
-    New-TestProcess 'node.exe' 'C:\node\node.exe' 'node server.js'
-)
-Assert-Widget (!(Test-ClaudeCliRunning $desktop)) 'The desktop app must not block a renewal'
-Assert-Widget (!(Test-ClaudeCliRunning @())) 'No processes must not block a renewal'
-Assert-Widget (Test-ClaudeCliRunning ($desktop + (New-TestProcess 'claude.exe' 'C:\Users\a\.local\bin\claude.exe' ''))) 'A command-line session blocks a renewal'
-Assert-Widget (Test-ClaudeCliRunning @(New-TestProcess 'node.exe' 'C:\node\node.exe' 'node C:\npm\node_modules\@anthropic-ai\claude-code\cli.js')) 'An npm session blocks a renewal'
-
-function New-ExpiredReading {
-    '{"providers":[{"provider":"codex","state":{"status":"fresh"},"windows":[]},{"provider":"claude","state":{"status":"unavailable","stale":true,"authStatus":"expired_refreshable"},"windows":[{"id":"seven_day","percentRemaining":43}]}]}' | ConvertFrom-Json
-}
-$script:renewals = 0
-$script:cliRunning = $false
-$script:renewalWorks = $true
-function Test-ClaudeCliRunning { $script:cliRunning }
-function Invoke-ClaudeSignInRenewal { $script:renewals++; $script:renewalWorks }
-function Get-QuotaReading { '{"providers":[{"provider":"claude","state":{"status":"fresh"},"windows":[{"id":"seven_day","percentRemaining":40}]}]}' | ConvertFrom-Json }
-function Get-ClaudeCard($Reading) { ConvertTo-WidgetQuota $Reading | Where-Object Name -eq 'Claude' }
-
-$renewed = Update-ClaudeReading (New-ExpiredReading)
-Assert-Widget ($script:renewals -eq 1 -and (Get-ClaudeCard $renewed).Status -eq 'Current') 'An expired token must be renewed and read again'
-Assert-Widget (@($renewed.providers).Count -eq 2) 'The other readings must be kept'
-$null = Update-ClaudeReading $renewed
-Assert-Widget ($script:renewals -eq 1) 'A current token needs no renewal'
-$script:cliRunning = $true
-$waiting = Update-ClaudeReading (New-ExpiredReading)
-Assert-Widget ($script:renewals -eq 1 -and (Get-ClaudeCard $waiting).Status -eq 'Stale or unverified reading') 'An open session must not be raced or ask for a sign-in'
-$script:cliRunning = $false
-$script:renewalWorks = $false
-$failed = Update-ClaudeReading (New-ExpiredReading)
-Assert-Widget ((Get-ClaudeCard $failed).Status -eq 'Stale / sign in again') 'A failed renewal must offer sign-in'
-Assert-Widget ($null -eq (Update-ClaudeReading $null)) 'A failed reading stays empty'
-'Claude sign-in renewal checks passed.'
+'Provider status and catalog checks passed.'
 
 . "$PSScriptRoot/update.ps1" -DefineOnly
 Assert-Widget (Test-NewerVersion 'v0.3.0' '0.2.9') 'A higher release is an update'

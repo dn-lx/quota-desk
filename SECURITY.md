@@ -19,4 +19,4 @@ There is no promised response time.
 
 - The builds are not code-signed yet. See the [code signing policy](docs/CODE_SIGNING_POLICY.md).
 - An update is checked against the checksum in the same GitHub release. This finds a damaged download, not a release published by an attacker.
-- Problems in [quota-axi](https://github.com/kunchenguid/quota-axi) or [TokScale](https://github.com/junhoyeo/tokscale) themselves should go to those projects. Tell us too if they affect Quota Desk.
+- Problems in [TokScale](https://github.com/junhoyeo/tokscale) itself should go to that project. Tell us too if they affect Quota Desk.

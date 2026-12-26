@@ -210,7 +210,7 @@ $taskbar.IsChecked = [bool]$initialViews.taskbar
 $autoUpdate.IsChecked = $initialViews.autoUpdate -ne $false
 $providerStatus.IsChecked = $initialViews.providerStatus -ne $false
 $window.FindName('ProviderGuide').Add_Click({
-    Start-Process 'https://github.com/kunchenguid/quota-axi#readme'
+    Start-Process 'https://github.com/dn-lx/quota-desk#providers-and-privacy'
 })
 if ($FirstRun) {
     $save.Content = '_Start Quota Desk'
@@ -219,12 +219,7 @@ if ($FirstRun) {
 $list = $window.FindName('ProviderList')
 $checks = [ordered]@{}
 $connectionLabels = @{}
-# An installed copy bundles its reader, so searching the PC for provider tools is only needed without it.
-$readerTools = if (!$SmokeTest) {
-    if ((Test-Path -LiteralPath $bundledNode) -and (Test-Path -LiteralPath $bundledReader)) {
-        [pscustomobject]@{ Reader = $true }
-    } else { Get-QuotaDeskTools }
-}
+$hasReader = $SmokeTest -or [bool](Get-QuotaDeskNode)
 $tileColor = $window.FindResource('Surface').Color
 $logoSide = if ($tileColor.R * 299 + $tileColor.G * 587 + $tileColor.B * 114 -gt 150000) { 'light' } else { 'dark' }
 foreach ($name in $providerNames) {
@@ -301,15 +296,15 @@ function Update-Connections {
     } catch {}
     foreach ($name in $checks.Keys) {
         $reading = $snapshot.Cards | Where-Object Name -eq $name | Select-Object -First 1
-        $message = if (!$readerTools.Reader -and ($name -ne 'Antigravity' -or !$readerTools.Antigravity)) {
-            'Provider tool missing. See the setup guide.'
+        $message = if (!$hasReader) {
+            'Node.js is missing. See the setup guide.'
         } elseif ($reading.Status -match 'sign in') {
             'Sign-in needed. Open the provider client.'
         } elseif ($reading.Status -eq 'Current') {
             'Ready'
         } elseif ($reading.Status) { $reading.Status } else { 'Connect your account in the provider client.' }
-        $short = if (!$readerTools.Reader -and ($name -ne 'Antigravity' -or !$readerTools.Antigravity)) {
-            'Provider tool missing'
+        $short = if (!$hasReader) {
+            'Node.js missing'
         } elseif ($reading.Status -match 'sign in') {
             'Needs sign-in'
         } elseif ($reading.Status -eq 'Current') {
@@ -374,9 +369,9 @@ if ($SmokeTest) {
     function Get-ListNames { @($list.Children | ForEach-Object { [Windows.Automation.AutomationProperties]::GetName($_) }) }
     $names = Get-ListNames
     if ($names.Count -ne $providerNames.Count -or ($names[0..1] -join ',') -ne 'Claude,OpenRouter') { throw 'Selected providers are not listed first.' }
-    $checks.Devin.IsChecked = $true
-    if (((Get-ListNames)[0..2] -join ',') -ne 'Claude,OpenRouter,Devin') { throw 'A newly selected provider did not move up.' }
-    $checks.Devin.IsChecked = $false
+    $checks.ElevenLabs.IsChecked = $true
+    if (((Get-ListNames)[0..2] -join ',') -ne 'Claude,OpenRouter,ElevenLabs') { throw 'A newly selected provider did not move up.' }
+    $checks.ElevenLabs.IsChecked = $false
     $names = Get-ListNames
     if (($names[0..2] -join ',') -ne 'Claude,OpenRouter,Codex / ChatGPT') { throw 'An unselected provider did not move back down.' }
     if (@($list.Children | Where-Object Uid -eq 'last').Count -ne 1 -or $list.Children[$list.Children.Count - 1].Uid -ne 'last') { throw 'Only the final row may hide its divider.' }

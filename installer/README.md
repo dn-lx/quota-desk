@@ -13,7 +13,7 @@ $tools = ./installer/Get-BuildTools.ps1
   -WebViewBootstrapper $tools.WebView -NodeDistribution $tools.Node
 ```
 
-The builder creates `QuotaDesk-<version>-x64-Setup.exe` and its SHA-256 checksum under `.orchestra/release`. Use `-Sign` with SignTool and a suitable signing certificate. The per-user installer uses the existing WebView2 runtime or starts Microsoft's bootstrapper. It includes a pinned quota-axi package with the Node.js runtime and their notices. Upgrading removes the old `editions\winui` folder, `widget\wpf`, and `widget\Start-Wpf.ps1`.
+The builder creates `QuotaDesk-<version>-x64-Setup.exe` and its SHA-256 checksum under `.orchestra/release`. Use `-Sign` with SignTool and a suitable signing certificate. The per-user installer uses the existing WebView2 runtime or starts Microsoft's bootstrapper. It includes the Node.js runtime and a pinned TokScale package with their notices. Upgrading removes the old `editions\winui` folder, `widget\wpf`, and `widget\Start-Wpf.ps1`.
 
 `Test-Setup.ps1` installs, starts, updates and removes a finished setup without any window. Run it only where Quota Desk is not installed.
 

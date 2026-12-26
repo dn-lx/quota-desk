@@ -183,7 +183,9 @@ namespace QuotaDesk
             var options = Load<Options>("view-options.json") ?? new Options();
             var prefs = Load<Prefs>("position.json") ?? new Prefs();
             var snapshot = Load<Snapshot>("usage-snapshot.json");
-            string[] names = prefs.providers ?? Defaults;
+            var catalog = Json.Deserialize<Dictionary<string, string>>(File.ReadAllText(Path.Combine(root, "providers.json")));
+            // A provider that a newer version no longer offers can still be in the saved list.
+            string[] names = (prefs.providers ?? Defaults).Where(catalog.ContainsKey).ToArray();
             bool stale = snapshot != null && DateTimeOffset.UtcNow - ParseDate(snapshot.CheckedAt) > TimeSpan.FromMinutes(6);
             var theme = themes.FirstOrDefault(x => x.name == prefs.style) ?? themes[0];
             bool windowsLight = theme.id == "windows" && IsWindowsLight();

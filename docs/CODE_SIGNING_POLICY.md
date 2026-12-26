@@ -10,7 +10,7 @@ Windows will then show SignPath Foundation as the publisher of Quota Desk.
 
 ## What will be signed
 
-Only the Quota Desk setup file and the programs built from the source code in this repository. Setup also contains software from other projects, such as Node.js, quota-axi, TokScale and Microsoft's WebView2 installer. Quota Desk will not sign those files as its own.
+Only the Quota Desk setup file and the programs built from the source code in this repository. Setup also contains software from other projects, such as Node.js, TokScale and Microsoft's WebView2 installer. Quota Desk will not sign those files as its own.
 
 Every program built from this repository carries the product name Quota Desk and the version of its release. The build stops if they differ.
 

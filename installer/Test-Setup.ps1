@@ -20,7 +20,7 @@ Assert-Setup ($boxes.Count -and !($boxes | Where-Object Line -notmatch '/SD ')) 
 Assert-Setup (!(Test-Path -LiteralPath $directory) -and !(Test-Path -LiteralPath $entry)) "$Product is already installed here."
 Invoke-Silent (Resolve-Path -LiteralPath $Setup).Path
 foreach ($file in 'Quota Desk.exe', 'Uninstall.exe', 'LICENSE', 'editions\tauri\quota-desk.exe', 'widget\update.ps1', 'widget\installed.marker',
-    'runtime\node.exe', 'runtime\LICENSE', 'runtime\TokScale-LICENSE.txt', 'runtime\node_modules\quota-axi\LICENSE') {
+    'runtime\node.exe', 'runtime\LICENSE', 'runtime\TokScale-LICENSE.txt', 'widget\usage-reader.mjs') {
     Assert-Setup (Test-Path -LiteralPath (Join-Path $directory $file)) "Setup did not install $file."
 }
 $installed = Get-ItemProperty -LiteralPath $entry

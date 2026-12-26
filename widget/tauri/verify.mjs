@@ -186,15 +186,20 @@ try {
   await page.goto(new URL('?fixture=unavailable',target).href);
   const codexCard = page.locator('.provider[data-provider="Codex / ChatGPT"]');
   assert.equal(await codexCard.getByText('Usage unavailable',{exact:true}).count(),1);
+  assert.equal(await codexCard.locator('.sign-in').count(),0);
+  await page.goto(new URL('?fixture=missing',target).href);
+  assert.equal(await page.locator('.provider[data-provider="Claude"]').getByText('8.03 USD left',{exact:true}).count(),1);
+  assert.equal(await codexCard.getByText('Provider app not found',{exact:true}).count(),1);
+  await page.locator('#note').screenshot({path:output+'/Provider app not found.png'});
   await page.evaluate(()=>{ window.openedSignIn = undefined; });
-  await codexCard.getByRole('button',{name:'Sign in to Codex / ChatGPT',exact:true}).click();
+  await codexCard.getByRole('button',{name:'Set up Codex / ChatGPT',exact:true}).click();
   assert.equal(await page.evaluate(()=>window.openedSignIn),signIns.codex.url);
 
   await page.setViewportSize({width:440,height:1000});
   await page.goto(new URL('?fixture=catalog',target).href);
   const loadedLogos = async () => {
     const logos = page.locator('.provider img');
-    assert.equal(await logos.count(),15);
+    assert.equal(await logos.count(),10);
     await page.waitForFunction(()=>[...document.querySelectorAll('.provider img')].every(img=>img.complete && img.naturalWidth>0));
     return logos.evaluateAll(images=>images.map(img=>img.currentSrc));
   };
@@ -204,7 +209,7 @@ try {
   const lightLogos = await loadedLogos();
   assert.notEqual(darkLogos[0],lightLogos[0]);
   assert.notEqual(darkLogos[3],lightLogos[3]);
-  assert.notEqual(darkLogos[6],lightLogos[6]);
+  assert.notEqual(darkLogos[4],lightLogos[4]);
   await page.locator('#note').screenshot({path:output+'/Light provider catalog.png'});
   assert.deepEqual(Object.values(catalog).sort(),Object.keys(signIns).sort());
   for (const [name,id] of Object.entries(catalog)) {

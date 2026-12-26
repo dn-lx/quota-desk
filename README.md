@@ -21,9 +21,9 @@ All screenshots show sample data.
 1. Download [QuotaDesk-x64-Setup.exe](https://github.com/dn-lx/quota-desk/releases/latest/download/QuotaDesk-x64-Setup.exe) and open it.
 2. The build is not code-signed yet, so Windows SmartScreen may warn you. If you trust this repository, select **More info**, then **Run anyway**.
 3. Follow the setup. The desktop shortcut is optional. No administrator rights are needed.
-4. Open **Quota Desk** from Start, then sign in to your providers through their own apps. A provider without a reading offers a sign-in button.
+4. Open **Quota Desk** from Start, then sign in to your providers through their own programs. The card says when a program is missing or needs a sign-in, and has a button for it.
 
-Setup includes the quota reader and its Node.js runtime. If WebView2 is missing, setup starts Microsoft's installer for it. To update, run the newer setup over the installed app; your preferences are kept. To remove it, use **Settings → Apps** in Windows.
+Setup includes the Node.js runtime that the usage reader needs. If WebView2 is missing, setup starts Microsoft's installer for it. To update, run the newer setup over the installed app; your preferences are kept. To remove it, use **Settings → Apps** in Windows.
 
 ## Usage details and updates
 
@@ -56,7 +56,20 @@ Select a provider in the widget to see its plan, reset times, pace and an estima
 
 ## Providers and privacy
 
-Quota Desk reads usage through [quota-axi](https://www.npmjs.com/package/quota-axi) and, for Antigravity, its own command-line tool when installed. You sign in through the provider's own app. quota-axi, which is part of Quota Desk, reads that sign-in on this computer and sends it only to the same provider to ask for your usage. The [privacy page](docs/PRIVACY.md) lists everything Quota Desk reads, stores and sends. Additional providers in [providers.json](widget/providers.json) start disabled; enable them in **Settings → Providers**. Missing readings show as unavailable and cached readings as out of date. Usage refreshes every five minutes, and preferences are stored under `%LOCALAPPDATA%/OrchestraWidget`.
+Quota Desk reads usage only in ways the providers offer themselves. It never opens the sign-in that another app saved.
+
+| Provider | What you need |
+| --- | --- |
+| Codex / ChatGPT | The [Codex](https://developers.openai.com/codex/cli) app or command-line program, signed in |
+| Claude | [Claude Code](https://code.claude.com/docs/en/setup), signed in |
+| Antigravity | The [Antigravity](https://antigravity.google/docs/install/) `agy` program, signed in |
+| GitHub Copilot | The [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli), signed in |
+| OpenCode Go, MiniMax, OpenRouter, ElevenLabs | Your key for that provider, saved as a Windows environment variable |
+| DeepSeek, Kimi | The same. These show the balance of the developer platform; a Kimi membership cannot be read. |
+
+The first four are on at first. Turn the others on in **Settings → Providers**; the details of each provider name its variable. Cursor, Grok, Z.ai, Alibaba and Devin were removed in version 0.5.6, because they offer no such way for a personal plan.
+
+The [privacy page](docs/PRIVACY.md) lists everything Quota Desk reads, stores and sends. Missing readings show as unavailable and cached readings as out of date. Usage refreshes every five minutes, and preferences are stored under `%LOCALAPPDATA%/OrchestraWidget`.
 
 **History.** Each reading is also kept for 30 days in `history.jsonl` in that folder, on this computer only. The Quota tab uses it to chart how each limit was used up and where earlier windows ended.
 
@@ -68,7 +81,8 @@ Quota Desk reads usage through [quota-axi](https://www.npmjs.com/package/quota-a
 | --- | --- |
 | Windows warns about setup | The builds are not signed yet. Download only from this repository. To check the file, run `Get-FileHash QuotaDesk-x64-Setup.exe` in PowerShell and compare the result with the `.sha256` file of the [release](https://github.com/dn-lx/quota-desk/releases/latest). |
 | A provider asks you to sign in | Select **Sign in** on its card, finish in the provider's app, then select **Refresh**. |
-| "Usage unavailable" or "Out of date" | Check that the provider's own app works and that you are online, then select **Refresh**. A full reading can take more than a minute. |
+| "Provider app not found" | Quota Desk asks the provider's own program for your usage. Install the one listed under [Providers and privacy](#providers-and-privacy), then select **Refresh**. |
+| "Usage unavailable" or "Out of date" | Check that the provider's own app works and that you are online, then select **Refresh**. A full reading can take up to a minute. |
 | A provider is missing | Turn it on in **Settings → Providers**. |
 | No token or cost tabs | They need session logs from that provider on this computer. |
 | Quota Desk is not on screen | Click its icon in the notification area, or open it again from Start. |
@@ -94,12 +108,12 @@ To pin it, search for **Quota Desk** in Start, right-click the app and select **
 
 ## Setup for developers
 
-Windows PowerShell 5.1 and .NET Framework provide WPF for Settings, the mini widget and the tray icon from a fresh checkout. Install quota-axi and, for direct Antigravity readings, agy. Existing Orchestra tool directories and PATH are supported.
+Windows PowerShell 5.1 and .NET Framework provide WPF for Settings, the mini widget and the tray icon from a fresh checkout. The usage reader needs Node.js 22.19 or newer on PATH, and the programs of the providers you want to read.
 
 For the widget, install Node.js, Rust, Microsoft C++ Build Tools and WebView2. Run `npm ci` in `widget/tauri`, then run [Publish-Tauri.ps1](widget/Publish-Tauri.ps1) from the repository root. Native builds are stored locally under `.orchestra`. See the [installer build guide](installer/README.md) to create and publish a release.
 
 ## Verification
 
-Run [test.ps1](widget/test.ps1) with Windows PowerShell `-STA` for quota fixtures, and [test-companion.ps1](widget/test-companion.ps1) for the mini widget. GitHub runs these checks for every change on `develop` and `main`. The Tauri browser checks cover all 17 themes, contrast, keyboard focus and layout; see the [Tauri build and preview guide](widget/tauri/README.md).
+Run `node --test widget/usage-reader.test.mjs` for the usage reader, [test.ps1](widget/test.ps1) with Windows PowerShell `-STA` for quota fixtures, and [test-companion.ps1](widget/test-companion.ps1) for the mini widget. GitHub runs these checks for every change on `develop` and `main`. The Tauri browser checks cover all 17 themes, contrast, keyboard focus and layout; see the [Tauri build and preview guide](widget/tauri/README.md).
 
 To send a change, read [CONTRIBUTING.md](CONTRIBUTING.md). Changes in each version are in [CHANGELOG.md](CHANGELOG.md). Provider icon licensing is in [widget/logos/LICENSE](widget/logos/LICENSE).

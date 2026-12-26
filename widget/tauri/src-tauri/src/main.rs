@@ -33,7 +33,7 @@ async fn read_usage(state: State<'_, Widget>, fresh: Option<bool>) -> Result<Val
 
 #[tauri::command]
 async fn read_tokens(state: State<'_, Widget>, provider: String, period: String) -> Result<Value, String> {
-    if !["codex", "claude", "agy", "copilot", "kimi", "grok"].contains(&provider.as_str())
+    if !["codex", "claude", "agy", "copilot", "kimi"].contains(&provider.as_str())
         || !["today", "week", "month", "all"].contains(&period.as_str())
     {
         return Err("Unknown token report".into());
@@ -80,7 +80,7 @@ fn fetch(root: PathBuf, fresh: bool) -> Result<Value, String> {
     run_reader(root, "read.ps1", &["-MaxAgeSeconds", if fresh { "0" } else { "20" }], READ_LIMIT)
 }
 
-// Four providers read one after another, and Antigravity's fresh check alone takes about 20 seconds.
+// The providers are read at the same time. One that does not answer is given up on after 40 seconds, Claude after two calls.
 const READ_LIMIT: Duration = Duration::from_secs(150);
 // The update check downloads the whole installer, about 50 MB, so a slow connection needs longer.
 const UPDATE_LIMIT: Duration = Duration::from_secs(30 * 60);

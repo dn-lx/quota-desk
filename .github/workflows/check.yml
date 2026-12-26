@@ -20,14 +20,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Get Node.js
+        run: (./installer/Get-BuildTools.ps1 -NodeOnly).Node | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Usage reader checks
+        run: node --test widget/usage-reader.test.mjs
       - name: Quota, sign-in, update and startup checks
         run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File widget/test.ps1
       - name: Details checks
         run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File widget/test-details.ps1
       - name: Mini widget checks
         run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File widget/test-companion.ps1
-      - name: Get Node.js
-        run: (./installer/Get-BuildTools.ps1 -NodeOnly).Node | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Install interface packages
         working-directory: widget/tauri
         run: npm.cmd ci

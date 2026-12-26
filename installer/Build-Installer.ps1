@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory)][string]$MakeNsis,
     [Parameter(Mandatory)][string]$WebViewBootstrapper,
     [Parameter(Mandatory)][string]$NodeDistribution,
-    [string]$Version = '0.5.5',
+    [string]$Version = '0.5.6',
     [switch]$TestIdentity,
     [switch]$Sign
 )
@@ -31,7 +31,7 @@ $libraries = Join-Path $stage 'scripts/lib'
 $iconDir = Join-Path $widget 'tauri/src-tauri/icons'
 $null = New-Item -ItemType Directory -Force $widget,$tauri,$runtime,$libraries,$iconDir
 $scripts = @('Launch.ps1','Settings.ps1','Settings.xaml','Companion.ps1','Companion.cs',
-    'QuotaTools.ps1','Open-ProviderSignIn.ps1','read.ps1','tokens.ps1','status.ps1','update.ps1','startup.ps1','quota.ps1','providers.json','provider-sign-in.json','themes.json')
+    'QuotaTools.ps1','usage-reader.mjs','Open-ProviderSignIn.ps1','read.ps1','tokens.ps1','status.ps1','update.ps1','startup.ps1','quota.ps1','providers.json','provider-sign-in.json','themes.json')
 foreach ($file in $scripts) { Copy-Item -LiteralPath (Join-Path $root "widget/$file") -Destination $widget }
 Copy-Item -LiteralPath "$root/widget/logos" -Destination $widget -Recurse
 Copy-Item -LiteralPath "$root/widget/tauri/src-tauri/icons/icon.ico" -Destination $iconDir
@@ -48,9 +48,9 @@ Copy-Item -LiteralPath "$PSScriptRoot/runtime/TokScale-LICENSE.txt" -Destination
 Copy-Item -LiteralPath "$root/LICENSE" -Destination $stage
 Copy-Item -LiteralPath "$PSScriptRoot/runtime/package.json","$PSScriptRoot/runtime/package-lock.json" -Destination $runtime
 npm.cmd ci --prefix $runtime --omit=dev --ignore-scripts --no-audit --no-fund
-if ($LASTEXITCODE) { throw 'Could not stage quota-axi.' }
-& "$runtime/node.exe" "$runtime/node_modules/quota-axi/dist/bin/quota-axi.js" --version
-if ($LASTEXITCODE) { throw 'Bundled quota-axi could not start.' }
+if ($LASTEXITCODE) { throw 'Could not stage TokScale.' }
+$empty = & "$runtime/node.exe" "$widget/usage-reader.mjs"
+if ($LASTEXITCODE -or $empty -ne '{"providers":[]}') { throw 'The usage reader could not start.' }
 & "$runtime/node_modules/@tokscale/cli-win32-x64-msvc/bin/tokscale.exe" --version
 if ($LASTEXITCODE) { throw 'Bundled TokScale could not start.' }
 

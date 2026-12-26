@@ -13,58 +13,35 @@
     "url": "https://antigravity.google/docs/install/",
     "command": ["agy"],
     "interactive": true,
-    "hint": "Choose Google sign-in in Antigravity, then refresh usage."
+    "hint": "Install Antigravity with its agy command if it is missing. Choose Google sign-in there, then refresh usage."
   },
   "copilot": {
     "url": "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli",
     "command": ["copilot", "login"],
-    "hint": "Use the GitHub account that has your Copilot subscription."
-  },
-  "cursor": {
-    "url": "https://cursor.com/dashboard",
-    "hint": "Sign in inside the Cursor editor, then refresh. On Windows, reading that sign-in also needs sqlite3 on PATH."
-  },
-  "grok": {
-    "url": "https://grok.com/",
-    "hint": "Sign in with the Grok CLI or Pi on this computer, then refresh."
+    "hint": "Use the GitHub account that has your Copilot subscription. Needs the GitHub Copilot CLI."
   },
   "kimi": {
-    "url": "https://www.kimi.com/code/docs/en/kimi-code-cli/guides/getting-started.html",
-    "command": ["kimi", "login"],
-    "hint": "Follow the Kimi Code terminal prompt to authorize your account."
-  },
-  "zai": {
-    "url": "https://z.ai/manage-apikey/apikey-list",
-    "command": ["opencode", "auth", "login", "--provider", "zai-coding-plan"],
-    "hint": "Paste your Z.ai Coding Plan key into the OpenCode terminal (or connect it in Pi)."
-  },
-  "alibaba": {
-    "url": "https://www.alibabacloud.com/help/en/model-studio/cli/installation",
-    "hint": "Sign in with the Bailian (bl) CLI on this computer, then refresh."
+    "url": "https://platform.kimi.ai/console/api-keys",
+    "hint": "Save a Kimi platform key as the MOONSHOT_API_KEY user environment variable in Windows, then refresh. Shows the balance of the platform, not of a Kimi membership."
   },
   "opencode-go": {
     "url": "https://opencode.ai/console",
-    "command": ["opencode", "auth", "login", "--provider", "opencode-go"],
-    "hint": "Copy your OpenCode Go key from opencode.ai and paste it into the OpenCode terminal. Needs OpenCode installed."
+    "hint": "Save your OpenCode Go key as the OPENCODE_API_KEY user environment variable in Windows, then refresh."
   },
   "minimax": {
     "url": "https://platform.minimax.io/subscribe/coding-plan",
-    "hint": "Add your key as the MINIMAX_API_KEY user environment variable (or use the mmx CLI or Pi), then refresh."
+    "hint": "Save your M Plan key as the MINIMAX_API_KEY user environment variable in Windows, then refresh."
   },
   "deepseek": {
     "url": "https://platform.deepseek.com/",
-    "hint": "Add your key as the DEEPSEEK_API_KEY user environment variable (or connect it in Pi), then refresh."
+    "hint": "Save your key as the DEEPSEEK_API_KEY user environment variable in Windows, then refresh. Shows your balance."
   },
   "openrouter": {
     "url": "https://openrouter.ai/keys",
-    "hint": "Add your key as the OPENROUTER_API_KEY user environment variable (or connect it in Pi), then refresh."
+    "hint": "Save your key as the OPENROUTER_API_KEY user environment variable in Windows, then refresh."
   },
   "elevenlabs": {
     "url": "https://elevenlabs.io/app/",
-    "hint": "Add your key as the ELEVENLABS_API_KEY user environment variable, then refresh."
-  },
-  "devin": {
-    "url": "https://app.devin.ai/",
-    "hint": "Sign in with the Devin CLI (or set the WINDSURF_API_KEY user environment variable), then refresh."
+    "hint": "Save your key as the ELEVENLABS_API_KEY user environment variable in Windows, then refresh."
   }
 }
