@@ -102,4 +102,4 @@ For the widget, install Node.js, Rust, Microsoft C++ Build Tools and WebView2. R
 
 Run [test.ps1](widget/test.ps1) with Windows PowerShell `-STA` for quota fixtures, and [test-companion.ps1](widget/test-companion.ps1) for the mini widget. GitHub runs these checks for every change on `develop` and `main`. The Tauri browser checks cover all 17 themes, contrast, keyboard focus and layout; see the [Tauri build and preview guide](widget/tauri/README.md).
 
-Changes in each version are in [CHANGELOG.md](CHANGELOG.md). Provider icon licensing is in [widget/logos/LICENSE](widget/logos/LICENSE).
+To send a change, read [CONTRIBUTING.md](CONTRIBUTING.md). Changes in each version are in [CHANGELOG.md](CHANGELOG.md). Provider icon licensing is in [widget/logos/LICENSE](widget/logos/LICENSE).
