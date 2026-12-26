@@ -2,6 +2,12 @@
 
 Copied from the [release notes](https://github.com/dn-lx/quota-desk/releases). Dates are the release dates in UTC.
 
+## [0.5.5](https://github.com/dn-lx/quota-desk/releases/tag/v0.5.5) - 2026-12-26
+
+- Setup has a new Privacy page. It explains what Quota Desk reads and sends, and lets you turn off automatic updates and provider incidents before anything is installed.
+- Automatic updates keep the choices you already made.
+- Setup, the launcher and the widget now all show the same version number in Windows.
+
 ## [0.5.4](https://github.com/dn-lx/quota-desk/releases/tag/v0.5.4) - 2026-12-26
 
 - Settings has a new switch, Show provider incidents, that stops Quota Desk from reading the status pages of Claude, OpenAI and GitHub.

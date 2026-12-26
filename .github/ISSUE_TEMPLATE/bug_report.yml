@@ -18,7 +18,7 @@ body:
     attributes:
       label: Quota Desk version
       description: Open Settings to see it.
-      placeholder: 0.5.4
+      placeholder: 0.5.5
     validations:
       required: true
   - type: input

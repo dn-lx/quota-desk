@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory)][string]$MakeNsis,
     [Parameter(Mandatory)][string]$WebViewBootstrapper,
     [Parameter(Mandatory)][string]$NodeDistribution,
-    [string]$Version = '0.5.4',
+    [string]$Version = '0.5.5',
     [switch]$TestIdentity,
     [switch]$Sign
 )
