@@ -65,10 +65,10 @@ Each sign-in goes only to its own provider, and the request asks for usage and p
 | Address | Why | How often |
 | --- | --- | --- |
 | `api.github.com`, `github.com` and GitHub's download servers | Look for a new Quota Desk version and download it | Shortly after start, then every hour. Turn it off in **Settings → Desktop → Install updates automatically**. |
-| `status.claude.com`, `status.openai.com`, `www.githubstatus.com` | Show incidents at the providers | At most every five minutes |
+| `status.claude.com`, `status.openai.com`, `www.githubstatus.com` | Show incidents at the providers | At most every five minutes. Turn it off in **Settings → Desktop → Show provider incidents**. |
 | `raw.githubusercontent.com`, `openrouter.ai`, `models.dev` | Download public price lists for the cost estimate | When you open a provider's details, at most about once an hour |
 
-The status checks have no switch. If you never open a provider's details, the price lists are not downloaded.
+If you never open a provider's details, the price lists are not downloaded.
 
 Setup downloads Microsoft's WebView2 only if it is missing. WebView2 is part of Windows and follows [Microsoft's privacy statement](https://privacy.microsoft.com/privacystatement).
 

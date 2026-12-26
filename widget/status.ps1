@@ -3,6 +3,12 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch {}
 
+# Settings -> Desktop -> Show provider incidents, saved as view-options.json. On unless switched off.
+try {
+    $options = Get-Content -LiteralPath (Join-Path $env:LOCALAPPDATA 'OrchestraWidget/view-options.json') -Raw | ConvertFrom-Json
+    if ($options.providerStatus -eq $false) { '{}'; return }
+} catch {}
+
 $pages = [ordered]@{
     claude = 'https://status.claude.com/api/v2/summary.json'
     codex = 'https://status.openai.com/api/v2/summary.json'

@@ -60,7 +60,7 @@ Quota Desk reads usage through [quota-axi](https://www.npmjs.com/package/quota-a
 
 **History.** Each reading is also kept for 30 days in `history.jsonl` in that folder, on this computer only. The Quota tab uses it to chart how each limit was used up and where earlier windows ended.
 
-**Provider status.** Every few minutes Quota Desk reads the public status pages of Claude (status.claude.com), OpenAI (status.openai.com) and GitHub (githubstatus.com). An incident shows as a mark on the provider's card and in its details. These are plain page reads: nothing about you or your usage is sent.
+**Provider status.** Every few minutes Quota Desk reads the public status pages of Claude (status.claude.com), OpenAI (status.openai.com) and GitHub (githubstatus.com). An incident shows as a mark on the provider's card and in its details. These are plain page reads: nothing about you or your usage is sent. To switch them off, open **Settings**, then **Desktop**, and clear **Show provider incidents**.
 
 ## Troubleshooting
 
