@@ -2,7 +2,7 @@
 
 Copied from the [release notes](https://github.com/dn-lx/quota-desk/releases). Dates are the release dates in UTC.
 
-## [0.5.6](https://github.com/dn-lx/quota-desk/releases/tag/v0.5.6) - unreleased
+## [0.5.6](https://github.com/dn-lx/quota-desk/releases/tag/v0.5.6) - 2026-12-26
 
 - Quota Desk no longer reads the sign-ins that other apps saved. It asks each provider's own program, or uses a documented address with your own key.
 - Claude needs Claude Code, and GitHub Copilot needs the GitHub Copilot CLI. A card now says when the program is missing and has a button to set it up.
