@@ -194,6 +194,7 @@ $count = $window.FindName('ProviderCount')
 $mini = $window.FindName('ShowMini')
 $taskbar = $window.FindName('ShowTaskbar')
 $autoUpdate = $window.FindName('AutoUpdate')
+$providerStatus = $window.FindName('ProviderStatus')
 $startWindows = $window.FindName('StartWithWindows')
 . "$PSScriptRoot/startup.ps1"
 $installed = Test-Path -LiteralPath "$PSScriptRoot/installed.marker"
@@ -207,6 +208,7 @@ if (!$SmokeTest) {
 $mini.IsChecked = [bool]$initialViews.mini
 $taskbar.IsChecked = [bool]$initialViews.taskbar
 $autoUpdate.IsChecked = $initialViews.autoUpdate -ne $false
+$providerStatus.IsChecked = $initialViews.providerStatus -ne $false
 $window.FindName('ProviderGuide').Add_Click({
     Start-Process 'https://github.com/kunchenguid/quota-axi#readme'
 })
@@ -338,6 +340,7 @@ function Update-Selection {
     $viewsChanged = ($mini.IsChecked -ne [bool]$initialViews.mini) -or
         ($taskbar.IsChecked -ne [bool]$initialViews.taskbar) -or
         ($autoUpdate.IsChecked -ne ($initialViews.autoUpdate -ne $false)) -or
+        ($providerStatus.IsChecked -ne ($initialViews.providerStatus -ne $false)) -or
         ($startWindows.IsChecked -ne $initialStartup)
     $save.IsEnabled = $FirstRun -or $selectionChanged -or $viewsChanged
     $status.Text = if ($chosen.Count -eq 0) { 'Choose a provider to show usage on the widget.' } else { '' }
@@ -353,7 +356,7 @@ foreach ($check in $checks.Values) {
     $check.Add_Checked({ Update-Providers })
     $check.Add_Unchecked({ Update-Providers })
 }
-foreach ($toggle in @($mini, $taskbar, $autoUpdate, $startWindows)) {
+foreach ($toggle in @($mini, $taskbar, $autoUpdate, $providerStatus, $startWindows)) {
     $toggle.Add_Checked({ Update-Selection })
     $toggle.Add_Unchecked({ Update-Selection })
 }
@@ -383,7 +386,7 @@ if ($SmokeTest) {
         if ($tabControl.SelectedIndex -ne $index) { throw "Settings tab $index could not be selected." }
     }
     if ($taskbar.IsChecked -or $taskbar.IsEnabled) { throw 'Taskbar placement must default to off and be disabled with the mini widget off.' }
-    foreach ($toggle in @($mini, $taskbar, $autoUpdate, $startWindows)) {
+    foreach ($toggle in @($mini, $taskbar, $autoUpdate, $providerStatus, $startWindows)) {
         if ($toggle -eq $taskbar) {
             $mini.IsChecked = $true
             if (!$taskbar.IsEnabled) { throw 'Enabling the mini widget did not enable taskbar placement.' }
@@ -513,7 +516,7 @@ $save.Add_Click({
         # Closing the widget saves its latest position and theme.
         $enabled = @(Get-SelectedProviders) + $unknownProviders
         Save-Selection $enabled
-        Write-Preferences @{ mini = [bool]$mini.IsChecked; taskbar = [bool]$taskbar.IsChecked; autoUpdate = [bool]$autoUpdate.IsChecked } $viewPath
+        Write-Preferences @{ mini = [bool]$mini.IsChecked; taskbar = [bool]$taskbar.IsChecked; autoUpdate = [bool]$autoUpdate.IsChecked; providerStatus = [bool]$providerStatus.IsChecked } $viewPath
         if ($installed -and $startWindows.IsChecked -ne $initialStartup) {
             Set-Startup ([bool]$startWindows.IsChecked) (Join-Path (Split-Path -Parent $PSScriptRoot) 'Quota Desk.exe')
         }

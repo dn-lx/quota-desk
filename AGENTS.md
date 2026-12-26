@@ -12,7 +12,7 @@ Windows desktop widget showing usage and reset times of AI subscriptions.
 - In `widget/tauri`: `npm run build`
 
 ## Rules
-- Work from `dev`. `main` is released code: no direct pushes.
+- Work from `develop`. `main` is released code: no direct pushes.
 - The app reads usage only. Never read, store or log provider passwords or tokens beyond what the existing readers do.
 - Screenshots in the repository use sample data only.
 - Make the smallest complete change. Never write secrets into files.

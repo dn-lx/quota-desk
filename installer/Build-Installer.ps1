@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory)][string]$MakeNsis,
     [Parameter(Mandatory)][string]$WebViewBootstrapper,
     [Parameter(Mandatory)][string]$NodeDistribution,
-    [string]$Version = '0.5.3',
+    [string]$Version = '0.5.4',
     [switch]$TestIdentity,
     [switch]$Sign
 )
@@ -40,6 +40,9 @@ $null = New-Item -ItemType File -Path (Join-Path $widget 'installed.marker')
 Set-Content -LiteralPath (Join-Path $widget 'version.txt') -Value $Version -Encoding ASCII
 Copy-Item -LiteralPath "$root/.orchestra/widget-tauri/quota-desk.exe" -Destination $tauri
 Copy-Item -LiteralPath $node,(Join-Path $NodeDistribution 'LICENSE') -Destination $runtime
+# TokScale's npm package has no license file, and its MIT license must travel with every copy.
+Copy-Item -LiteralPath "$PSScriptRoot/runtime/TokScale-LICENSE.txt" -Destination $runtime
+Copy-Item -LiteralPath "$root/LICENSE" -Destination $stage
 Copy-Item -LiteralPath "$PSScriptRoot/runtime/package.json","$PSScriptRoot/runtime/package-lock.json" -Destination $runtime
 npm.cmd ci --prefix $runtime --omit=dev --ignore-scripts --no-audit --no-fund
 if ($LASTEXITCODE) { throw 'Could not stage quota-axi.' }

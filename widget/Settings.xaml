@@ -335,6 +335,17 @@
                                 </StackPanel>
                             </CheckBox>
                         </Border>
+                        <TextBlock Text="Provider status" Style="{StaticResource Heading}" Margin="0,4,0,10"/>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                            <CheckBox x:Name="ProviderStatus" Style="{StaticResource Provider}" Uid="last"
+                                      AutomationProperties.Name="Show provider incidents"
+                                      AutomationProperties.HelpText="Reads the public status pages of Claude, OpenAI and GitHub.">
+                                <StackPanel>
+                                    <TextBlock Text="Show provider incidents"/>
+                                    <TextBlock Text="Reads the public status pages of Claude, OpenAI and GitHub." Style="{StaticResource SmallHint}"/>
+                                </StackPanel>
+                            </CheckBox>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

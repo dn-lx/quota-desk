@@ -24,7 +24,8 @@ namespace QuotaDesk
 {
     public sealed class Companion
     {
-        public sealed class Options { public bool mini { get; set; } public bool taskbar { get; set; } }
+        // Settings owns the last two; they are here so that saving from the tray keeps them.
+        public sealed class Options { public bool mini { get; set; } public bool taskbar { get; set; } public bool? autoUpdate { get; set; } public bool? providerStatus { get; set; } }
         public sealed class Position { public int x { get; set; } public int y { get; set; } }
         public sealed class Prefs { public string style { get; set; } public string @interface { get; set; } public string[] providers { get; set; } public bool topmost { get; set; } }
         public sealed class Snapshot { public string CheckedAt { get; set; } public string AttemptedAt { get; set; } public Card[] Cards { get; set; } }

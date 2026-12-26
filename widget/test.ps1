@@ -129,6 +129,28 @@ try {
 } finally { Remove-Item -LiteralPath $file -Force }
 'Update checks passed.'
 
+$localAppData = $env:LOCALAPPDATA
+$env:LOCALAPPDATA = Join-Path ([IO.Path]::GetTempPath()) ("QuotaDesk-status-{0}" -f [Guid]::NewGuid())
+try {
+    $statusReads = @{ Count = 0 }
+    function Invoke-RestMethod { $statusReads.Count++; throw 'No network in tests.' }
+    $options = Join-Path $env:LOCALAPPDATA 'OrchestraWidget/view-options.json'
+    $null = New-Item -ItemType Directory -Force (Split-Path -Parent $options)
+    $null = & "$PSScriptRoot/status.ps1"
+    Assert-Widget ($statusReads.Count -eq 3) 'Status pages are read by default'
+    [IO.File]::WriteAllText($options, '{"mini":true,"providerStatus":null}')
+    $null = & "$PSScriptRoot/status.ps1"
+    Assert-Widget ($statusReads.Count -eq 6) 'Status pages are read when the choice was never made'
+    [IO.File]::WriteAllText($options, '{"mini":true,"providerStatus":false}')
+    Assert-Widget ((& "$PSScriptRoot/status.ps1") -ceq '{}') 'Switched-off status checks report nothing'
+    Assert-Widget ($statusReads.Count -eq 6) 'Switched-off status checks must not contact the status pages'
+} finally {
+    Remove-Item -LiteralPath Function:\Invoke-RestMethod
+    Remove-Item -LiteralPath $env:LOCALAPPDATA -Recurse -Force -ErrorAction SilentlyContinue
+    $env:LOCALAPPDATA = $localAppData
+}
+'Provider status checks passed.'
+
 $testKey = 'HKCU:\Software\QuotaDeskStartupTest'
 try {
     . "$PSScriptRoot/startup.ps1" -Key $testKey
