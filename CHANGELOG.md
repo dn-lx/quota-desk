@@ -2,6 +2,13 @@
 
 Copied from the [release notes](https://github.com/dn-lx/quota-desk/releases). Dates are the release dates in UTC.
 
+## [0.5.4](https://github.com/dn-lx/quota-desk/releases/tag/v0.5.4) - 2026-12-26
+
+- Settings has a new switch, Show provider incidents, that stops Quota Desk from reading the status pages of Claude, OpenAI and GitHub.
+- Turning the mini widget or its taskbar placement on or off from the tray icon no longer turns automatic updates back on.
+- Setup can install, update and uninstall without asking anything, and the licenses of the bundled programs are now included.
+- Releases are now built and tested on GitHub, including on Windows 11 for ARM and with German, Turkish and Arabic settings.
+
 ## [0.5.3](https://github.com/dn-lx/quota-desk/releases/tag/v0.5.3) - 2026-12-19
 
 - Weekly usage bars now mark today's place in the window: a tick with "Now: day 5 of 7". The details view shows the same.

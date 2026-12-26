@@ -199,6 +199,9 @@ switch ($Scenario) {
         Test-Step 'The updater leaves a current version alone' {
             Assert-That (!(Read-Script 'update.ps1' | ConvertFrom-Json).Updating) 'It wants to update again.'
         }
+        # The published version cannot remove files that only this build has, so end on this build.
+        Install-Current
+        Test-Start
         Test-Uninstall
     }
     'Offline' {
