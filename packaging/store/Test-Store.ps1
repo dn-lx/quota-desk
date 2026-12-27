@@ -136,6 +136,10 @@ $inside = $app.InstallLocation
 
 Test-Step 'First start from the Start menu opens Settings' {
     Start-FromMenu
+    foreach ($moment in 1..8) {
+        Start-Sleep -Milliseconds 500
+        Write-Host "after $($moment / 2) s: $((Get-CimInstance Win32_Process | Where-Object { [QuotaDeskTest.Window]::Family($_.ProcessId) -eq $app.PackageFamilyName } | ForEach-Object Name) -join ', ')"
+    }
     Assert-That (Wait-Until 90 { [QuotaDeskTest.Window]::Visible('Set up Quota Desk') }) 'The Settings window did not open.'
 }
 if ($failures) { Show-Diagnosis }
@@ -166,6 +170,12 @@ Test-Step 'Widget, tray icon and mini widget start and stay open' {
     Start-Sleep -Seconds 15
     Assert-That (!$widget.HasExited) 'The widget closed by itself.'
     Assert-That (Get-Script 'Companion.ps1') 'The tray icon and mini widget closed by themselves.'
+}
+Test-Step 'Opening it again from the Start menu keeps it running' {
+    Start-FromMenu
+    Start-Sleep -Seconds 15
+    Assert-That (Get-Process quota-desk -ErrorAction SilentlyContinue) 'The widget closed.'
+    "$(@(Get-Process quota-desk).Count) widget, $(@(Get-Process 'Quota Desk').Count) launchers"
 }
 Test-Step 'The widget refreshes its reading by itself' {
     $since = [DateTimeOffset]::UtcNow
