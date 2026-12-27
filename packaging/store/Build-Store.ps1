@@ -1,8 +1,9 @@
 param(
     [Parameter(Mandatory)][string]$Stage,
-    [string]$IdentityName = 'dn-lx.QuotaDesk.Test',
-    [string]$Publisher = 'CN=Quota Desk Test',
-    [string]$PublisherName = 'dn-lx'
+    # From Partner Center, Product identity. These are not secret; every Store package contains them.
+    [string]$IdentityName = 'dnlx.QuotaDesk',
+    [string]$Publisher = 'CN=2E541208-03B8-4DEB-92E1-C9DC9CE685DE',
+    [string]$PublisherName = 'dnlx'
 )
 # Packs the files that Build-Installer.ps1 staged as an unsigned Microsoft Store package. The Store signs it.
 $ErrorActionPreference = 'Stop'

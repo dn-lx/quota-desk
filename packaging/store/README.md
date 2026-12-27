@@ -1,6 +1,6 @@
 # Microsoft Store package
 
-A test of Quota Desk as a Microsoft Store app. Nothing has been submitted. The **Store package** workflow builds the package, uses it on a Windows build machine and runs Microsoft's certification tool.
+Quota Desk as a Microsoft Store app. The **Store package** workflow builds the package, uses it on a Windows build machine and runs Microsoft's certification tool.
 
 `Build-Store.ps1` packs the files that `installer/Build-Installer.ps1` staged and adds `widget/store.marker`. With that file:
 
@@ -10,8 +10,13 @@ A test of Quota Desk as a Microsoft Store app. Nothing has been submitted. The *
 - `widget/update.ps1` does nothing and Settings hides the choice, because the Store installs updates.
 - **Start with Windows** uses the startup task in the package.
 
-## Before a submission
+## Submit a version
 
-1. Reserve the name in Partner Center and pass its identity to `Build-Store.ps1` (`-IdentityName`, `-Publisher`, `-PublisherName`).
-2. Explain the restricted capability `runFullTrust` to Microsoft: Quota Desk is a desktop app. Avoid `unvirtualizedResources`, which [Microsoft rarely approves](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/app-capability-declarations).
-3. Test on a Windows 11 PC with an account that is not an administrator and with real sign-ins. The build machine has neither.
+1. The name is reserved as [Quota Desk, 9PHG8GBRNJQ1](https://partner.microsoft.com/dashboard/products/9PHG8GBRNJQ1/overview). `Build-Store.ps1` already uses its identity.
+2. Raise the version in `installer/Build-Installer.ps1`. The Store refuses a version that it already has.
+3. Download `QuotaDesk-Store` from the newest successful [Store package](https://github.com/dn-lx/quota-desk/actions/workflows/store.yml) run and upload the `.msix` in Partner Center. It is unsigned: the Store signs it.
+4. Texts, images and answers for the other pages are in [LISTING.md](LISTING.md).
+
+Avoid the capability `unvirtualizedResources`, which [Microsoft rarely approves](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/app-capability-declarations).
+
+Not tested yet: a Windows 11 PC with an account that is not an administrator, and real provider sign-ins. The build machine has neither.

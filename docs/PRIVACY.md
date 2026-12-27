@@ -35,6 +35,8 @@ Everything stays on this computer.
 
 Uninstalling removes the program and its registry entries. It keeps the three folders above, so a new install finds your settings. Delete them by hand if you want them gone. Version 0.5.5 and older also kept the last usage reading per provider in `%USERPROFILE%\.cache\quota-axi`, which is no longer used.
 
+**The Microsoft Store version** saves its own settings and browser data in its private folder under `%LOCALAPPDATA%\Packages`, starts with Windows through its package instead of the registry, and Windows removes all of that when you uninstall it. If the setup version was used on the same account before, the folders above can still exist and be read; delete them by hand if you want them gone.
+
 ## What it sends, and where
 
 As with any connection, the other side sees your IP address.
@@ -57,7 +59,7 @@ Each key goes only to its own provider, with the program name QuotaDesk. The rep
 
 | Address | Why | How often |
 | --- | --- | --- |
-| `api.github.com`, `github.com` and GitHub's download servers | Look for a new Quota Desk version and download it | Shortly after start, then every hour. Turn it off in **Settings → Desktop → Install updates automatically**, or during setup. |
+| `api.github.com`, `github.com` and GitHub's download servers | Look for a new Quota Desk version and download it | Shortly after start, then every hour. Turn it off in **Settings → Desktop → Install updates automatically**, or during setup. The Microsoft Store version never does this; the Store updates it. |
 | `status.claude.com`, `status.openai.com`, `www.githubstatus.com` | Show incidents at the providers | At most every five minutes. Turn it off in **Settings → Desktop → Show provider incidents**, or during setup. |
 | `raw.githubusercontent.com`, `openrouter.ai`, `models.dev` | Download public price lists for the cost estimate | When you open a provider's details, at most about once an hour |
 

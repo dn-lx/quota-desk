@@ -106,7 +106,15 @@ $unlock = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock'
 $null = New-Item -Path $unlock -Force
 Set-ItemProperty -Path $unlock -Name AllowDevelopmentWithoutDevLicense -Value 1 -Type DWord
 
-$certificate = New-SelfSignedCertificate -Type Custom -Subject 'CN=Quota Desk Test' -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My `
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = [IO.Compression.ZipFile]::OpenRead($Package)
+$reader = [IO.StreamReader]::new($zip.GetEntry('AppxManifest.xml').Open())
+$identity = ([xml]$reader.ReadToEnd()).Package.Identity
+$reader.Dispose()
+$zip.Dispose()
+
+# The Store signs the real package. This throwaway certificate only has the same name.
+$certificate = New-SelfSignedCertificate -Type Custom -Subject $identity.Publisher -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My `
     -TextExtension '2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}'
 $public = Join-Path $env:RUNNER_TEMP 'store-test.cer'
 $null = Export-Certificate -Cert $certificate -FilePath $public
@@ -127,7 +135,7 @@ Remove-Item -LiteralPath $data -Recurse -Force -ErrorAction SilentlyContinue
 
 Test-Step 'Install' {
     Add-AppxPackage -Path $signed
-    $script:app = Get-AppxPackage -Name 'dn-lx.QuotaDesk.Test'
+    $script:app = Get-AppxPackage -Name $identity.Name
     Assert-That $app 'Windows did not register the package.'
     "$($app.Version), $($app.InstallLocation)"
 }
@@ -206,7 +214,7 @@ Test-Step 'Start with Windows can be switched on and off' {
 }
 Test-Step 'Uninstall closes and removes Quota Desk' {
     Remove-AppxPackage -Package $app.PackageFullName
-    Assert-That (!(Get-AppxPackage -Name 'dn-lx.QuotaDesk.Test')) 'The package is still registered.'
+    Assert-That (!(Get-AppxPackage -Name $identity.Name)) 'The package is still registered.'
     Assert-That (Wait-Until 30 { !(Get-Process quota-desk -ErrorAction SilentlyContinue) }) 'The widget still runs.'
     Assert-That (Wait-Until 30 { !(Get-Script 'Companion.ps1') }) 'The tray icon still runs.'
 }

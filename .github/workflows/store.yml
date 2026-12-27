@@ -39,7 +39,7 @@ jobs:
           "PACKAGE=$package" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: QuotaDesk-Store-test
+          name: QuotaDesk-Store
           path: .orchestra/store/*.msix
           if-no-files-found: error
 
@@ -53,7 +53,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: QuotaDesk-Store-test
+          name: QuotaDesk-Store
           path: store
       - name: Install real provider programs, signed out
         shell: powershell
