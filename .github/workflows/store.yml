@@ -2,8 +2,8 @@ name: Store package
 
 # Builds and tests the package for the Microsoft Store. It publishes nothing.
 on:
-  push:
-    branches: [claude/store-package]
+  pull_request:
+    paths: ['packaging/store/**', 'widget/ShortcutLauncher.cs', 'widget/Launch.ps1', 'widget/startup.ps1', '.github/workflows/store.yml']
   workflow_dispatch:
 
 permissions:

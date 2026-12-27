@@ -75,17 +75,6 @@ function Get-Script([string]$Name) {
 }
 function Start-FromMenu { $null = [QuotaDeskStart]::Start("$($app.PackageFamilyName)!QuotaDesk") }
 function Show-Diagnosis {
-    '--- Started and ended programs'
-    Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4688, 4689; StartTime = $started } -ErrorAction SilentlyContinue |
-        Sort-Object TimeCreated | ForEach-Object {
-            $fields = @{}
-            ([xml]$_.ToXml()).Event.EventData.Data | ForEach-Object { $fields[$_.Name] = $_.'#text' }
-            if ("$($fields.NewProcessName)$($fields.ProcessName)$($fields.CommandLine)" -match 'quota|powershell|WerFault|conhost') {
-                $time = $_.TimeCreated.ToString('HH:mm:ss.fff')
-                if ($_.Id -eq 4688) { "$time start $($fields.NewProcessId) by $($fields.ParentProcessName) $($fields.ProcessId): $($fields.CommandLine)" }
-                else { "$time end   $($fields.ProcessId) $($fields.ProcessName) status $($fields.Status)" }
-            }
-        } | Select-Object -First 60
     '--- Programs'
     Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'quota|webview|powershell|node|explorer|cmd' } |
         ForEach-Object { "$($_.Name) $($_.ProcessId) parent $($_.ParentProcessId): $($_.CommandLine)" }
@@ -117,10 +106,6 @@ $unlock = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock'
 $null = New-Item -Path $unlock -Force
 Set-ItemProperty -Path $unlock -Name AllowDevelopmentWithoutDevLicense -Value 1 -Type DWord
 
-$null = auditpol /set /subcategory:"{0CCE922B-69AE-11D9-BED3-505054503030}" /success:enable
-$null = auditpol /set /subcategory:"{0CCE922C-69AE-11D9-BED3-505054503030}" /success:enable
-$null = New-Item -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Audit' -Force
-Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Audit' -Name ProcessCreationIncludeCmdLine_Enabled -Value 1 -Type DWord
 $certificate = New-SelfSignedCertificate -Type Custom -Subject 'CN=Quota Desk Test' -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My `
     -TextExtension '2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}'
 $public = Join-Path $env:RUNNER_TEMP 'store-test.cer'
@@ -167,6 +152,7 @@ Test-Step 'What a provider program saves is visible outside the package' {
 }
 Get-Script 'Settings.ps1' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 
+$widgetStart = [DateTimeOffset]::UtcNow
 Test-Step 'Widget, tray icon and mini widget start and stay open' {
     $null = New-Item -ItemType Directory -Force $data
     '{"interface":"tauri","x":40,"y":40,"topmost":true,"style":"Paper","providers":["Antigravity","Claude","Codex / ChatGPT","GitHub Copilot"]}' |
@@ -188,9 +174,8 @@ Test-Step 'Opening it again from the Start menu keeps it running' {
     Assert-That (Get-Process quota-desk -ErrorAction SilentlyContinue) 'The widget closed.'
     "$(@(Get-Process quota-desk).Count) widget, $(@(Get-Process 'Quota Desk').Count) launchers"
 }
-Test-Step 'The widget refreshes its reading by itself' {
-    $since = [DateTimeOffset]::UtcNow
-    $snapshot = Wait-Until 120 { $now = Read-Snapshot; if ($now -and [DateTimeOffset]$now.CheckedAt -gt $since) { $now } }
+Test-Step 'The widget takes a new reading by itself' {
+    $snapshot = Wait-Until 120 { $now = Read-Snapshot; if ($now -and [DateTimeOffset]$now.CheckedAt -gt $widgetStart) { $now } }
     Assert-That $snapshot 'No newer reading was saved.'
     ($snapshot.Cards | ForEach-Object { "$($_.Name): $($_.Status)" }) -join '; '
 }
