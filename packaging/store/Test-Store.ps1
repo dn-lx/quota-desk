@@ -9,6 +9,7 @@ $agy = Join-Path $env:LOCALAPPDATA 'agy\bin'
 $agyData = Join-Path $env:LOCALAPPDATA 'agy-test'
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $failures = 0
+$started = Get-Date
 Add-Type -Namespace QuotaDeskTest -Name Window -MemberDefinition @'
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string windowClass, string title);
 [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
@@ -26,6 +27,27 @@ public static string Family(int id)
         return GetPackageFamilyName(process, ref length, name) == 0 ? name.ToString() : "";
     }
     finally { CloseHandle(process); }
+}
+'@
+
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+[ComImport, Guid("2e941141-7f97-4756-ba1d-9decde894a3d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IApplicationActivationManager
+{
+    [PreserveSig] int ActivateApplication([MarshalAs(UnmanagedType.LPWStr)] string id, [MarshalAs(UnmanagedType.LPWStr)] string arguments, int options, out uint process);
+}
+public static class QuotaDeskStart
+{
+    // The call the Start menu makes. It reports why a start failed.
+    public static uint Start(string id)
+    {
+        var manager = (IApplicationActivationManager)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("45BA127D-10A8-46EA-8AB7-56EA9078943C")));
+        uint process;
+        Marshal.ThrowExceptionForHR(manager.ActivateApplication(id, null, 0, out process));
+        return process;
+    }
 }
 '@
 
@@ -51,7 +73,17 @@ function Wait-Until([int]$Seconds, [scriptblock]$Condition) {
 function Get-Script([string]$Name) {
     Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" | Where-Object { $_.CommandLine -like "*$Name*" }
 }
-function Start-FromMenu { Start-Process explorer.exe "shell:AppsFolder\$($app.PackageFamilyName)!QuotaDesk" }
+function Start-FromMenu { $null = [QuotaDeskStart]::Start("$($app.PackageFamilyName)!QuotaDesk") }
+function Show-Diagnosis {
+    '--- Programs'
+    Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'quota|webview|powershell|node|explorer|cmd' } |
+        ForEach-Object { "$($_.Name) $($_.ProcessId) parent $($_.ParentProcessId): $($_.CommandLine)" }
+    foreach ($log in 'Microsoft-Windows-AppModel-Runtime/Admin', 'Microsoft-Windows-TWinUI/Operational', 'Application') {
+        "--- $log"
+        Get-WinEvent -FilterHashtable @{ LogName = $log; StartTime = $started; Level = 1, 2, 3 } -MaxEvents 8 -ErrorAction SilentlyContinue |
+            ForEach-Object { "$($_.TimeCreated) $($_.Id) $($_.Message -replace '\s+', ' ')" }
+    }
+}
 function Read-Snapshot { try { Get-Content -LiteralPath "$data\usage-snapshot.json" -Raw | ConvertFrom-Json } catch {} }
 # Runs commands as Quota Desk's own scripts run: inside the package.
 function Invoke-Inside([string]$Commands) {
@@ -106,8 +138,9 @@ Test-Step 'First start from the Start menu opens Settings' {
     Start-FromMenu
     Assert-That (Wait-Until 90 { [QuotaDeskTest.Window]::Visible('Set up Quota Desk') }) 'The Settings window did not open.'
 }
+if ($failures) { Show-Diagnosis }
 Test-Step 'First reading asks the provider programs and saves its result' {
-    $snapshot = Wait-Until 180 { Read-Snapshot }
+    $snapshot = Wait-Until 90 { Read-Snapshot }
     Assert-That $snapshot 'No reading was saved.'
     $card = $snapshot.Cards | Where-Object Name -eq 'Antigravity'
     Assert-That ($card.Status -eq 'Current' -and $card.Windows[0].Used -eq 60) "Antigravity: $($card.Status)"
@@ -136,10 +169,11 @@ Test-Step 'Widget, tray icon and mini widget start and stay open' {
 }
 Test-Step 'The widget refreshes its reading by itself' {
     $since = [DateTimeOffset]::UtcNow
-    $snapshot = Wait-Until 420 { $now = Read-Snapshot; if ($now -and [DateTimeOffset]$now.CheckedAt -gt $since) { $now } }
+    $snapshot = Wait-Until 120 { $now = Read-Snapshot; if ($now -and [DateTimeOffset]$now.CheckedAt -gt $since) { $now } }
     Assert-That $snapshot 'No newer reading was saved.'
     ($snapshot.Cards | ForEach-Object { "$($_.Name): $($_.Status)" }) -join '; '
 }
+if ($failures) { Show-Diagnosis }
 Test-Step 'Token reader works' {
     $text = Invoke-Inside "& '$inside\widget\tokens.ps1' -Provider codex"
     $null = $text | ConvertFrom-Json
