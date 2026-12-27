@@ -32,13 +32,13 @@ foreach ($picture in @{ Name = 'StoreLogo'; Size = 50 }, @{ Name = 'Square44x44L
 }
 $logo.Dispose()
 
-# The Store copy has its own Quota Desk.exe.
+# The Store copy has its own Quota Desk.exe. This compiler misreads paths with forward slashes.
 $compiler = Join-Path ([Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()) 'csc.exe'
 $versionSource = Join-Path $output 'StoreVersion.cs'
 "[assembly: System.Reflection.AssemblyVersion(`"$version.0`")]", "[assembly: System.Reflection.AssemblyInformationalVersion(`"$version`")]" |
     Set-Content -LiteralPath $versionSource -Encoding ASCII
-& $compiler /nologo /target:winexe /platform:x64 /reference:System.Windows.Forms.dll "/win32icon:$root/widget/tauri/src-tauri/icons/icon.ico" `
-    "/out:$content/Quota Desk.exe" "$PSScriptRoot/StoreLauncher.cs" $versionSource | Out-Host
+& $compiler /nologo /target:winexe /platform:x64 /reference:System.Windows.Forms.dll "/win32icon:$root\widget\tauri\src-tauri\icons\icon.ico" `
+    "/out:$content\Quota Desk.exe" "$PSScriptRoot\StoreLauncher.cs" $versionSource | Out-Host
 if ($LASTEXITCODE) { throw 'Could not compile the Store launcher.' }
 
 $makeAppx = Get-ChildItem -Path "${env:ProgramFiles(x86)}/Windows Kits/10/bin/10.*/x64/makeappx.exe" |
