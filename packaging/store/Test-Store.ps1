@@ -133,6 +133,8 @@ Test-Step 'Install' {
 }
 if (!$app) { exit 1 }
 $inside = $app.InstallLocation
+# Windows keeps what a Store app saves in AppData in a private folder.
+$data = Join-Path $env:LOCALAPPDATA "Packages\$($app.PackageFamilyName)\LocalCache\Local\OrchestraWidget"
 
 Test-Step 'First start from the Start menu opens Settings' {
     Start-FromMenu
@@ -180,6 +182,11 @@ Test-Step 'The widget takes a new reading by itself' {
     ($snapshot.Cards | ForEach-Object { "$($_.Name): $($_.Status)" }) -join '; '
 }
 if ($failures) { Show-Diagnosis }
+Test-Step 'A sign-in window opens outside the package' {
+    Remove-Item -LiteralPath "$agyData\created.txt"
+    $null = Invoke-Inside "& '$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe' -NoProfile -ExecutionPolicy Bypass -File '$inside\widget\Open-ProviderSignIn.ps1' -Provider agy"
+    Assert-That (Wait-Until 20 { Test-Path -LiteralPath "$agyData\created.txt" }) 'The provider program did not run, or its file stayed inside the package.'
+}
 Test-Step 'Token reader works' {
     $text = Invoke-Inside "& '$inside\widget\tokens.ps1' -Provider codex"
     $null = $text | ConvertFrom-Json

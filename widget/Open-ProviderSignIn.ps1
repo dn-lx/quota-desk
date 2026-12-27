@@ -14,6 +14,11 @@ try {
             # The provider's client owns browser authorization and saves the local session.
             $launch = @{ FilePath = $client.Source; WindowStyle = 'Normal'; PassThru = $true }
             if ($action.command.Count -gt 1) { $launch.ArgumentList = @($action.command | Select-Object -Skip 1) }
+            if (Test-Path -LiteralPath "$PSScriptRoot/store.marker") {
+                # Outside the package, so the sign-in is saved where the provider's program always looks.
+                $launch.ArgumentList = @('--run-window', ('"{0}"' -f $client.Source)) + @($launch.ArgumentList | Where-Object { $_ })
+                $launch.FilePath = Join-Path (Split-Path -Parent $PSScriptRoot) 'Quota Desk.exe'
+            }
             $login = Start-Process @launch
             try {
                 if ($action.interactive) { exit 3 }
