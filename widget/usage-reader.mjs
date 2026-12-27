@@ -8,6 +8,7 @@ import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const LIMIT_MS = 40_000;
+const STORE_MARKER = fileURLToPath(new URL('store.marker', import.meta.url));
 const HOUR = 3600;
 const DAY = 24 * HOUR;
 
@@ -30,6 +31,7 @@ function start(name, args, extraEnv = {}) {
   const file = findProgram(name);
   if (!file) throw new ProgramMissing(name);
   const env = { ...process.env, ...extraEnv };
+  if (existsSync(STORE_MARKER)) return startOutside(file, args, env);
   const folder = join(process.env.LOCALAPPDATA ?? '', 'OrchestraWidget');
   // A neutral folder, so a program never picks up the project it happens to be started in.
   const options = { env, cwd: existsSync(folder) ? folder : tmpdir(), windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] };
@@ -38,6 +40,17 @@ function start(name, args, extraEnv = {}) {
     ? spawn(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `""${file}" ${args.join(' ')}"`],
       { ...options, windowsVerbatimArguments: true })
     : spawn(file, args, options);
+  child.stdin.on('error', () => {});
+  return child;
+}
+
+// Windows gives the programs of a Store copy private storage. A provider's program started there would save a renewed
+// sign-in where the user's own terminal cannot see it, so the Store launcher starts it outside.
+function startOutside(file, args, env) {
+  const words = `"${file}" ${args.join(' ')}`;
+  const line = file.endsWith('.cmd') ? `"${process.env.ComSpec}" /d /s /c "${words}"` : words;
+  const child = spawn(fileURLToPath(new URL('../Quota Desk.exe', import.meta.url)), ['--run-hidden', line],
+    { env, cwd: tmpdir(), windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'], windowsVerbatimArguments: true });
   child.stdin.on('error', () => {});
   return child;
 }

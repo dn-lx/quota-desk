@@ -208,6 +208,11 @@ if (!$SmokeTest) {
 $mini.IsChecked = [bool]$initialViews.mini
 $taskbar.IsChecked = [bool]$initialViews.taskbar
 $autoUpdate.IsChecked = $initialViews.autoUpdate -ne $false
+# The Microsoft Store updates its own copies, so the choice does nothing there.
+if (Test-Path -LiteralPath "$PSScriptRoot/store.marker") {
+    $window.FindName('UpdatesHeading').Visibility = 'Collapsed'
+    $window.FindName('UpdatesCard').Visibility = 'Collapsed'
+}
 $providerStatus.IsChecked = $initialViews.providerStatus -ne $false
 $window.FindName('ProviderGuide').Add_Click({
     Start-Process 'https://github.com/dn-lx/quota-desk#providers-and-privacy'
