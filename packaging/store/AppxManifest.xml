@@ -3,13 +3,18 @@
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
          xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
          xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+         xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
          xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-         IgnorableNamespaces="uap desktop rescap">
+         IgnorableNamespaces="uap desktop desktop6 rescap">
   <Identity Name="{IdentityName}" Publisher="{Publisher}" Version="{Version}.0" ProcessorArchitecture="x64"/>
   <Properties>
     <DisplayName>Quota Desk</DisplayName>
     <PublisherDisplayName>{PublisherName}</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
+    <!-- The providers' own programs run inside this package. Without these two lines Windows would keep what they
+         save, such as a renewed sign-in, in a private copy that the same programs cannot see outside Quota Desk. -->
+    <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
+    <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
   </Properties>
   <Resources>
     <Resource Language="en-us"/>
@@ -19,6 +24,7 @@
   </Dependencies>
   <Capabilities>
     <rescap:Capability Name="runFullTrust"/>
+    <rescap:Capability Name="unvirtualizedResources"/>
   </Capabilities>
   <Applications>
     <Application Id="QuotaDesk" Executable="Quota Desk.exe" EntryPoint="Windows.FullTrustApplication">

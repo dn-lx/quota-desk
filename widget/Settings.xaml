@@ -315,7 +315,6 @@
                         </Border>
                         <TextBlock Text="Startup" Style="{StaticResource Heading}" Margin="0,4,0,10"/>
                         <Border Style="{StaticResource Card}" Margin="0,0,0,12">
-                            <StackPanel>
                             <CheckBox x:Name="StartWithWindows" Style="{StaticResource Provider}" Uid="last"
                                       AutomationProperties.Name="Start with Windows"
                                       AutomationProperties.HelpText="Opens Quota Desk when you sign in to Windows.">
@@ -324,8 +323,6 @@
                                     <TextBlock Text="Opens Quota Desk when you sign in to Windows." Style="{StaticResource SmallHint}"/>
                                 </StackPanel>
                             </CheckBox>
-                            <Button x:Name="StartupSettings" Content="Choose in _Windows Settings" Visibility="Collapsed" HorizontalAlignment="Left" Margin="12"/>
-                            </StackPanel>
                         </Border>
                         <TextBlock x:Name="UpdatesHeading" Text="Updates" Style="{StaticResource Heading}" Margin="0,4,0,10"/>
                         <Border x:Name="UpdatesCard" Style="{StaticResource Card}" Margin="0,0,0,12">

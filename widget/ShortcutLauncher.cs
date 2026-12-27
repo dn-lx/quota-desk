@@ -1,8 +1,10 @@
 using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -13,29 +15,88 @@ using System.Windows.Forms;
 internal static class ShortcutLauncher
 {
     [DllImport("kernel32.dll")]
-    private static extern bool QueryInformationJobObject(IntPtr job, int kind, IntPtr result, int length, IntPtr returned);
+    private static extern IntPtr OpenProcess(uint access, bool inherit, int id);
+    [DllImport("kernel32.dll")]
+    private static extern bool CloseHandle(IntPtr handle);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetPackageFamilyName(IntPtr process, ref uint length, StringBuilder name);
 
-    // Whether this program's group still holds a program other than a launcher.
-    private static bool HasCompany(string launcher)
+    private static string PackageOf(int id)
     {
-        const int length = 8 + 256 * 8;
-        IntPtr list = Marshal.AllocHGlobal(length);
+        IntPtr process = OpenProcess(0x1000, false, id); // PROCESS_QUERY_LIMITED_INFORMATION
+        if (process == IntPtr.Zero) return null;
         try
         {
-            if (!QueryInformationJobObject(IntPtr.Zero, 3, list, length, IntPtr.Zero)) return false; // JobObjectBasicProcessIdList
-            for (int index = 0; index < Marshal.ReadInt32(list, 4); index++)
-            {
-                try
-                {
-                    using (var process = Process.GetProcessById((int)Marshal.ReadInt64(list, 8 + index * 8)))
-                        if (process.ProcessName != launcher) return true;
-                }
-                catch (ArgumentException) { } // It just ended.
-                catch (InvalidOperationException) { }
-            }
-            return false;
+            uint length = 256;
+            var name = new StringBuilder(256);
+            return GetPackageFamilyName(process, ref length, name) == 0 ? name.ToString() : null;
         }
-        finally { Marshal.FreeHGlobal(list); }
+        finally { CloseHandle(process); }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct StartupInfo
+    {
+        public int Size;
+        public IntPtr Reserved, Desktop, Title;
+        public int X, Y, Width, Height, Columns, Rows, Fill, Flags;
+        public short Show, ReservedSize;
+        public IntPtr ReservedData, Input, Output, Error, Attributes;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ProcessInfo { public IntPtr Process, Thread; public int ProcessId, ThreadId; }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool InitializeProcThreadAttributeList(IntPtr list, int count, int flags, ref IntPtr size);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool UpdateProcThreadAttribute(IntPtr list, int flags, IntPtr attribute, ref int value, IntPtr size, IntPtr previous, IntPtr returned);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool CreateProcess(string file, StringBuilder command, IntPtr processSecurity, IntPtr threadSecurity, bool inherit,
+        int flags, IntPtr environment, string folder, ref StartupInfo startup, out ProcessInfo created);
+
+    // Windows lets only programs inside a Store package run the package's other programs. By default the ones that
+    // PowerShell starts would be outside it.
+    private static void RunInPackage(ProcessStartInfo start)
+    {
+        IntPtr size = IntPtr.Zero;
+        InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref size);
+        IntPtr list = Marshal.AllocHGlobal(size);
+        int stayInside = 2; // PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_DISABLE_PROCESS_TREE
+        var created = new ProcessInfo();
+        if (!InitializeProcThreadAttributeList(list, 1, 0, ref size) ||
+            !UpdateProcThreadAttribute(list, 0, (IntPtr)0x20012, ref stayInside, (IntPtr)4, IntPtr.Zero, IntPtr.Zero)) // PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY
+            throw new Win32Exception();
+        var startup = new StartupInfo { Size = Marshal.SizeOf(typeof(StartupInfo)), Attributes = list };
+        var command = new StringBuilder("\"" + start.FileName + "\" " + start.Arguments);
+        const int flags = 0x80000 | 0x8000000; // EXTENDED_STARTUPINFO_PRESENT, CREATE_NO_WINDOW
+        if (!CreateProcess(start.FileName, command, IntPtr.Zero, IntPtr.Zero, false, flags, IntPtr.Zero, start.WorkingDirectory, ref startup, out created))
+            throw new Win32Exception();
+        CloseHandle(created.Thread);
+        CloseHandle(created.Process);
+        Marshal.FreeHGlobal(list);
+        WaitForPackage();
+    }
+
+    // Windows closes everything a Store app started once its first program ends, so this one stays.
+    private static void WaitForPackage()
+    {
+        string own;
+        string package;
+        using (var self = Process.GetCurrentProcess())
+        {
+            own = self.ProcessName;
+            package = PackageOf(self.Id);
+        }
+        if (package == null) return;
+        bool running = true;
+        while (running)
+        {
+            Thread.Sleep(5000);
+            running = false;
+            foreach (var process in Process.GetProcesses())
+                using (process)
+                    running = running || (process.ProcessName != own && PackageOf(process.Id) == package);
+        }
     }
 
     [STAThread]
@@ -58,14 +119,8 @@ internal static class ShortcutLauncher
                 UseShellExecute = false,
                 CreateNoWindow = true
             };
-            Process.Start(start);
-            // Windows closes everything a Store app started once its first program ends, so this one stays.
-            if (File.Exists(Path.Combine(Path.GetDirectoryName(script), "store.marker")))
-            {
-                string launcher;
-                using (var self = Process.GetCurrentProcess()) launcher = self.ProcessName;
-                do Thread.Sleep(5000); while (HasCompany(launcher));
-            }
+            if (File.Exists(Path.Combine(Path.GetDirectoryName(script), "store.marker"))) RunInPackage(start);
+            else Process.Start(start);
         }
         catch (Exception error)
         {
