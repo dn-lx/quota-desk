@@ -24,6 +24,8 @@ function Write-Result([string]$Updating) {
     [Console]::WriteLine((ConvertTo-Json @{ Updating = $Updating } -Compress))
 }
 
+# The Microsoft Store updates its own copies.
+if (Test-Path -LiteralPath "$PSScriptRoot/store.marker") { Write-Result ''; exit 0 }
 $folder = Join-Path $env:LOCALAPPDATA 'OrchestraWidget'
 $versionFile = Join-Path $PSScriptRoot 'version.txt'
 if (!(Test-Path -LiteralPath "$PSScriptRoot/installed.marker") -or !(Test-Path -LiteralPath $versionFile)) { Write-Result ''; exit 0 }

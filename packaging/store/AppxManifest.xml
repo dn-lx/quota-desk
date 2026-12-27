@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Build-Store.ps1 fills in the names in braces. Partner Center gives the real identity once the app name is reserved. -->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+         xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap desktop desktop6 rescap">
+  <Identity Name="{IdentityName}" Publisher="{Publisher}" Version="{Version}.0" ProcessorArchitecture="x64"/>
+  <Properties>
+    <DisplayName>Quota Desk</DisplayName>
+    <PublisherDisplayName>{PublisherName}</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <!-- The providers' own programs run inside this package. Without these two lines Windows would keep what they
+         save, such as a renewed sign-in, in a private copy that the same programs cannot see outside Quota Desk. -->
+    <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
+    <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
+  </Properties>
+  <Resources>
+    <Resource Language="en-us"/>
+  </Resources>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0"/>
+  </Dependencies>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust"/>
+    <rescap:Capability Name="unvirtualizedResources"/>
+  </Capabilities>
+  <Applications>
+    <Application Id="QuotaDesk" Executable="Quota Desk.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="Quota Desk" Description="Shows the usage and reset times of your AI subscriptions."
+                          BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png"/>
+      <Extensions>
+        <desktop:Extension Category="windows.startupTask" Executable="Quota Desk.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="QuotaDesk" Enabled="false" DisplayName="Quota Desk"/>
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>

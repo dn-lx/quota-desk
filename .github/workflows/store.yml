@@ -1,0 +1,65 @@
+name: Store package
+
+# Builds and tests the package for the Microsoft Store. It publishes nothing.
+on:
+  push:
+    branches: [claude/store-package]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Get the build tools
+        run: |
+          $tools = ./installer/Get-BuildTools.ps1
+          $tools.Node | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "NODE_DIR=$($tools.Node)", "MAKENSIS=$($tools.MakeNsis)", "WEBVIEW=$($tools.WebView)" |
+              Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Build the widget
+        run: |
+          npm.cmd ci --prefix widget/tauri
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./widget/Publish-Tauri.ps1
+      - name: Build the package
+        run: |
+          $null = ./installer/Build-Installer.ps1 -MakeNsis $env:MAKENSIS -WebViewBootstrapper $env:WEBVIEW -NodeDistribution $env:NODE_DIR
+          $stage = (Get-ChildItem .orchestra/release -Directory -Filter 'stage-*' | Select-Object -First 1).FullName
+          $package = @(./packaging/store/Build-Store.ps1 -Stage $stage)[-1]
+          "PACKAGE=$package" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: QuotaDesk-Store-test
+          path: .orchestra/store/*.msix
+          if-no-files-found: error
+      - name: Install real provider programs, signed out
+        run: npm.cmd install --global @openai/codex @anthropic-ai/claude-code @github/copilot
+      - name: Install, use and remove the package
+        run: ./packaging/store/Test-Store.ps1 -Package $env:PACKAGE
+      - name: Microsoft's certification tool
+        if: always() && env.PACKAGE != ''
+        timeout-minutes: 20
+        run: |
+          $kit = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"
+          if (!(Test-Path $kit)) { 'The tool is not on this machine.'; exit 0 }
+          $report = "$env:RUNNER_TEMP\certification.xml"
+          & $kit reset | Out-Null
+          & $kit test -appxpackagepath "$env:RUNNER_TEMP\QuotaDesk-test.msix" -reportoutputpath $report | Select-Object -Last 15
+          if (!(Test-Path $report)) { 'The tool wrote no report.'; exit 0 }
+          $xml = [xml](Get-Content $report -Raw)
+          "Overall: $($xml.REPORT.OVERALL_RESULT)"
+          foreach ($test in $xml.SelectNodes('//TEST')) {
+              "$($test.RESULT.InnerText.Trim())  $($test.NAME)$(if ($test.OPTIONAL -eq 'TRUE') { ' (optional)' })"
+              if ($test.RESULT.InnerText.Trim() -notmatch 'PASS') { $test.SelectNodes('.//MESSAGE') | Select-Object -First 8 | ForEach-Object { "    $($_.TEXT)" } }
+          }
+          exit 0
