@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -14,44 +13,29 @@ using System.Windows.Forms;
 internal static class ShortcutLauncher
 {
     [DllImport("kernel32.dll")]
-    private static extern IntPtr OpenProcess(uint access, bool inherit, int id);
-    [DllImport("kernel32.dll")]
-    private static extern bool CloseHandle(IntPtr handle);
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
-    private static extern int GetPackageFamilyName(IntPtr process, ref uint length, StringBuilder name);
+    private static extern bool QueryInformationJobObject(IntPtr job, int kind, IntPtr result, int length, IntPtr returned);
 
-    private static string PackageOf(int id)
+    // Whether this program's group still holds a program other than a launcher.
+    private static bool HasCompany(string launcher)
     {
-        IntPtr process = OpenProcess(0x1000, false, id); // PROCESS_QUERY_LIMITED_INFORMATION
-        if (process == IntPtr.Zero) return null;
+        const int length = 8 + 256 * 8;
+        IntPtr list = Marshal.AllocHGlobal(length);
         try
         {
-            uint length = 256;
-            var name = new StringBuilder(256);
-            return GetPackageFamilyName(process, ref length, name) == 0 ? name.ToString() : null;
+            if (!QueryInformationJobObject(IntPtr.Zero, 3, list, length, IntPtr.Zero)) return false; // JobObjectBasicProcessIdList
+            for (int index = 0; index < Marshal.ReadInt32(list, 4); index++)
+            {
+                try
+                {
+                    using (var process = Process.GetProcessById((int)Marshal.ReadInt64(list, 8 + index * 8)))
+                        if (process.ProcessName != launcher) return true;
+                }
+                catch (ArgumentException) { } // It just ended.
+                catch (InvalidOperationException) { }
+            }
+            return false;
         }
-        finally { CloseHandle(process); }
-    }
-
-    private static void WaitForPackage()
-    {
-        string own;
-        string package;
-        using (var self = Process.GetCurrentProcess())
-        {
-            own = self.ProcessName;
-            package = PackageOf(self.Id);
-        }
-        if (package == null) return;
-        bool running = true;
-        while (running)
-        {
-            Thread.Sleep(5000);
-            running = false;
-            foreach (var process in Process.GetProcesses())
-                using (process)
-                    running = running || (process.ProcessName != own && PackageOf(process.Id) == package);
-        }
+        finally { Marshal.FreeHGlobal(list); }
     }
 
     [STAThread]
@@ -76,7 +60,12 @@ internal static class ShortcutLauncher
             };
             Process.Start(start);
             // Windows closes everything a Store app started once its first program ends, so this one stays.
-            if (File.Exists(Path.Combine(Path.GetDirectoryName(script), "store.marker"))) WaitForPackage();
+            if (File.Exists(Path.Combine(Path.GetDirectoryName(script), "store.marker")))
+            {
+                string launcher;
+                using (var self = Process.GetCurrentProcess()) launcher = self.ProcessName;
+                do Thread.Sleep(5000); while (HasCompany(launcher));
+            }
         }
         catch (Exception error)
         {

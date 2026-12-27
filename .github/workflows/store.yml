@@ -11,7 +11,6 @@ permissions:
 
 jobs:
   package:
-    if: false
     runs-on: windows-2025
     timeout-minutes: 60
     defaults:
@@ -45,9 +44,7 @@ jobs:
           if-no-files-found: error
 
   use:
-    permissions:
-      actions: read
-      contents: read
+    needs: package
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
@@ -58,8 +55,6 @@ jobs:
         with:
           name: QuotaDesk-Store-test
           path: store
-          run-id: 52102972037
-          github-token: ${{ github.token }}
       - name: Install real provider programs, signed out
         shell: powershell
         run: npm.cmd install --global @openai/codex @anthropic-ai/claude-code @github/copilot
@@ -67,7 +62,7 @@ jobs:
         shell: powershell
         run: ./packaging/store/Test-Store.ps1 -Package (Get-ChildItem store -Filter *.msix).FullName
       - name: Microsoft's certification tool
-        if: false
+        if: always()
         shell: powershell
         run: |
           $kit = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"

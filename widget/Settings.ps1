@@ -208,10 +208,14 @@ if (!$SmokeTest) {
 $mini.IsChecked = [bool]$initialViews.mini
 $taskbar.IsChecked = [bool]$initialViews.taskbar
 $autoUpdate.IsChecked = $initialViews.autoUpdate -ne $false
-# The Microsoft Store updates its own copies, so the choice does nothing there.
+# The Microsoft Store updates its own copies, and only Windows can switch the startup of a Store copy.
 if (Test-Path -LiteralPath "$PSScriptRoot/store.marker") {
     $window.FindName('UpdatesHeading').Visibility = 'Collapsed'
     $window.FindName('UpdatesCard').Visibility = 'Collapsed'
+    $startWindows.Visibility = 'Collapsed'
+    $window.FindName('StartupSettings').Visibility = 'Visible'
+    $window.FindName('StartupSettings').Add_Click({ Start-Process 'ms-settings:startupapps' })
+    $installed = $false   # Leaves the registry entry of a normal copy alone.
 }
 $providerStatus.IsChecked = $initialViews.providerStatus -ne $false
 $window.FindName('ProviderGuide').Add_Click({

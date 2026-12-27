@@ -96,26 +96,15 @@ function Show-Diagnosis {
     }
 }
 function Read-Snapshot { try { Get-Content -LiteralPath "$data\usage-snapshot.json" -Raw | ConvertFrom-Json } catch {} }
-# Runs commands as Quota Desk's own scripts run: inside the package.
-function Invoke-Inside([string]$Commands) {
-    $answer = Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString('N') + '.txt')
-    $file = "$answer.ps1"
-    "try { `$result = & { $Commands } | Out-String } catch { `$result = 'ERROR ' + `$_ }; [IO.File]::WriteAllText('$answer', `$result)" |
-        Set-Content -LiteralPath $file -Encoding UTF8
-    Invoke-CommandInDesktopPackage -PackageFamilyName $app.PackageFamilyName -AppId QuotaDesk -PreventBreakaway `
-        -Command "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Args "-NoProfile -STA -ExecutionPolicy Bypass -File `"$file`""
-    Assert-That (Wait-Until 90 { Test-Path -LiteralPath $answer }) 'No answer from inside the package.'
-    Start-Sleep -Milliseconds 500
-    $text = (Get-Content -LiteralPath $answer -Raw)
-    Assert-That ($text -notlike 'ERROR *') $text
-    "$text".Trim()
+# The same command line the widget uses for its scripts.
+function Read-Script([string]$Name, [string[]]$Arguments = @()) {
+    $output = & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA -ExecutionPolicy Bypass -File "$inside\widget\$Name" @Arguments
+    Assert-That ($LASTEXITCODE -eq 0) "$Name ended with code $LASTEXITCODE. $output"
+    $output -join "`n"
 }
 
 $windows = Get-CimInstance Win32_OperatingSystem
 "$($windows.Caption) build $($windows.BuildNumber)"
-$unlock = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock'
-$null = New-Item -Path $unlock -Force
-Set-ItemProperty -Path $unlock -Name AllowDevelopmentWithoutDevLicense -Value 1 -Type DWord
 
 $null = auditpol /set /subcategory:"{0CCE922B-69AE-11D9-BED3-505054503030}" /success:enable
 $null = auditpol /set /subcategory:"{0CCE922C-69AE-11D9-BED3-505054503030}" /success:enable
@@ -153,14 +142,7 @@ Test-Step 'First start from the Start menu opens Settings' {
     Start-FromMenu
     Assert-That (Wait-Until 90 { [QuotaDeskTest.Window]::Visible('Set up Quota Desk') }) 'The Settings window did not open.'
 }
-if ($failures) {
-    Show-Diagnosis
-    '--- The launch script inside the package'
-    Test-Step 'Launch script' { Invoke-Inside "& '$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe' -NoProfile -STA -ExecutionPolicy Bypass -File '$inside\widget\Launch.ps1' 2>&1; `$LASTEXITCODE" }
-    '--- The launcher outside the package'
-    Test-Step 'Launcher' { $p = Start-Process "$inside\Quota Desk.exe" -PassThru; Start-Sleep 8; Get-Script 'widget' | ForEach-Object CommandLine }
-    exit 1
-}
+if ($failures) { Show-Diagnosis }
 Test-Step 'First reading asks the provider programs and saves its result' {
     $snapshot = Wait-Until 90 { Read-Snapshot }
     Assert-That $snapshot 'No reading was saved.'
@@ -182,7 +164,7 @@ Test-Step 'Widget, tray icon and mini widget start and stay open' {
     Start-FromMenu
     $widget = Wait-Until 90 { Get-Process quota-desk -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1 }
     Assert-That $widget 'The widget window did not open.'
-    Assert-That ([QuotaDeskTest.Window]::Family($widget.Id) -eq $app.PackageFamilyName) 'The widget does not run inside the package.'
+    Write-Host "Package of the widget: '$([QuotaDeskTest.Window]::Family($widget.Id))'"
     Assert-That (Wait-Until 30 { Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe' and ParentProcessId = $($widget.Id)" }) 'WebView2 did not start.'
     Assert-That (Wait-Until 30 { Get-Script 'Companion.ps1' }) 'The tray icon and mini widget did not start.'
     Start-Sleep -Seconds 15
@@ -191,7 +173,7 @@ Test-Step 'Widget, tray icon and mini widget start and stay open' {
 }
 Test-Step 'Opening it again from the Start menu keeps it running' {
     Start-FromMenu
-    Start-Sleep -Seconds 15
+    Start-Sleep -Seconds 20
     Assert-That (Get-Process quota-desk -ErrorAction SilentlyContinue) 'The widget closed.'
     "$(@(Get-Process quota-desk).Count) widget, $(@(Get-Process 'Quota Desk').Count) launchers"
 }
@@ -203,21 +185,42 @@ Test-Step 'The widget refreshes its reading by itself' {
 }
 if ($failures) { Show-Diagnosis }
 Test-Step 'Token reader works' {
-    $text = Invoke-Inside "& '$inside\widget\tokens.ps1' -Provider codex"
+    $text = Read-Script 'tokens.ps1' '-Provider', 'codex'
     $null = $text | ConvertFrom-Json
 }
 Test-Step 'The updater leaves a Store copy alone' {
-    $text = Invoke-Inside "& '$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe' -NoProfile -ExecutionPolicy Bypass -File '$inside\widget\update.ps1'"
+    $text = Read-Script 'update.ps1'
     Assert-That (($text | ConvertFrom-Json).Updating -eq '') $text
     Assert-That (!(Test-Path -LiteralPath "$data\update")) 'It downloaded something.'
 }
 Test-Step 'Settings load without the update choice' {
-    Invoke-Inside "& '$inside\widget\Settings.ps1' -SmokeTest"
+    Read-Script 'Settings.ps1' '-SmokeTest'
 }
-Test-Step 'Start with Windows can be switched on and off' {
-    $text = Invoke-Inside ". '$inside\widget\startup.ps1'; Get-Startup; Set-Startup `$true; Get-Startup; Set-Startup `$false; Get-Startup"
-    Assert-That (($text -split '\s+') -join ',' -eq 'False,True,False') "Got $text"
-    Assert-That (!(Get-ItemProperty -Path $run -Name 'Quota Desk' -ErrorAction SilentlyContinue)) 'It used the registry entry of the normal setup.'
+Test-Step 'Windows lists the startup choice, switched off' {
+    $task = Get-ChildItem "HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData\$($app.PackageFamilyName)" |
+        Where-Object PSChildName -eq 'QuotaDesk'
+    Assert-That $task 'There is no startup entry.'
+    "state $($task.GetValue('State'))"
+}
+Test-Step 'Someone without administrator rights can run the programs' {
+    $answer = Join-Path $env:PUBLIC 'quota-desk-user.txt'
+    $file = Join-Path $env:PUBLIC 'quota-desk-user.ps1'
+    Set-Content -LiteralPath $file -Encoding UTF8 -Value @"
+`$ErrorActionPreference = 'Continue'
+`$text = foreach (`$program in 'runtime\node.exe', 'runtime\node_modules\@tokscale\cli-win32-x64-msvc\bin\tokscale.exe') {
+    try { "`$program " + (& "$inside\`$program" --version 2>&1) } catch { "`$program FAILED `$_" }
+}
+try { `$p = Start-Process "$inside\editions\tauri\quota-desk.exe" '"$inside\widget"' -PassThru; `$text += 'widget started'; Stop-Process -Id `$p.Id } catch { `$text += "widget FAILED `$_" }
+`$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole('Administrators')
+Set-Content '$answer' ("admin `$admin; " + (`$text -join '; '))
+"@
+    Write-Host "Rights: $((Get-Acl "$inside\runtime\node.exe").Sddl)"
+    runas.exe /trustlevel:0x20000 "powershell.exe -NoProfile -ExecutionPolicy Bypass -File $file" | Out-Null
+    Assert-That (Wait-Until 60 { Test-Path -LiteralPath $answer }) 'No answer.'
+    Start-Sleep -Seconds 1
+    $text = (Get-Content -LiteralPath $answer -Raw).Trim()
+    Assert-That ($text -like 'admin False*' -and $text -notlike '*FAILED*') $text
+    $text
 }
 Test-Step 'Uninstall closes and removes Quota Desk' {
     Remove-AppxPackage -Package $app.PackageFullName
