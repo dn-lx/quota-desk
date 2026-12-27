@@ -95,9 +95,9 @@ function Invoke-Inside([string]$Commands) {
         -Command "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Args "-NoProfile -STA -ExecutionPolicy Bypass -File `"$file`""
     Assert-That (Wait-Until 90 { Test-Path -LiteralPath $answer }) 'No answer from inside the package.'
     Start-Sleep -Milliseconds 500
-    $text = (Get-Content -LiteralPath $answer -Raw)
+    $text = "$(Get-Content -LiteralPath $answer -Raw)"   # An empty answer is fine.
     Assert-That ($text -notlike 'ERROR *') $text
-    "$text".Trim()
+    $text.Trim()
 }
 
 $windows = Get-CimInstance Win32_OperatingSystem
