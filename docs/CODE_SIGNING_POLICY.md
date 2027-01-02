@@ -1,6 +1,6 @@
 # Code signing policy
 
-**Status: planned, not active.** Quota Desk builds are not signed today, so Windows SmartScreen may warn you when you open setup.
+**Status: planned, not active.** The setup file is not signed today, so Windows SmartScreen may warn you when you open it. Microsoft signs the version in the [Microsoft Store](https://apps.microsoft.com/detail/9PHG8GBRNJQ1).
 
 The project plans to use [SignPath Foundation](https://signpath.org/), which offers free code signing to open-source projects. It has not been accepted yet, and no certificate has been issued. Once it is, this page, the [project README](../README.md#code-signing-policy) and every signed release will say:
 

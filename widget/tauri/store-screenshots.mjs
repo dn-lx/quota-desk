@@ -42,7 +42,7 @@ async function details(tab) {
   const dialog = page.getByRole('dialog',{name:'Codex / ChatGPT subscription details',exact:true});
   await dialog.getByRole('tab',{name:tab}).click();
   // The sample outage at a real company does not belong in a Store picture.
-  await page.addStyleTag({content:'#note{visibility:hidden}.details-health,.details-incident{display:none}'});
+  await page.addStyleTag({content:'#note{visibility:hidden}#details-notice,.details-health{display:none}'});
   const data = await dialog.screenshot({omitBackground:true});
   await page.close();
   return uri(data);
