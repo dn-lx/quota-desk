@@ -30,7 +30,19 @@ try {
   assert.equal(await hero.getByRole('heading').textContent(),'Tightest limit');
   assert.equal(await hero.locator('.hero-title').textContent(),'Antigravity · Gemini / weekly');
   assert.match(await hero.locator('.hero-ring').textContent(),/^70%/);
-  assert.match(await hero.locator('.hero-summary').textContent(),/^30% left · resets in \d+d \d+h, [A-Z][a-z]{2} \d{2}:\d{2}$/);
+  assert.match(await hero.locator('.hero-summary').textContent(),/^70% used · resets in \d+d \d+h, [A-Z][a-z]{2} \d{2}:\d{2}$/);
+  // Every row sits the same way, with or without a day caption: same height, bar level with its name.
+  const rows = await page.locator('.quota').evaluateAll(nodes=>nodes.map(row=>{
+    const middle = node=>{ const box = node.getBoundingClientRect(); return box.top+box.height/2; };
+    return {height:row.getBoundingClientRect().height,off:middle(row.querySelector('.meter'))-middle(row.querySelector('.quota-name'))};
+  }));
+  assert.equal(new Set(rows.map(row=>row.height)).size,1,JSON.stringify(rows));
+  assert.ok(rows.every(row=>Math.abs(row.off)<=1),JSON.stringify(rows));
+  // An early projection is worded as a maybe, with an icon, on the row it belongs to.
+  assert.equal(await page.locator('.run-out').count(),1);
+  assert.match(await page.locator('.provider[data-provider="Codex / ChatGPT"] .run-out.early').textContent(),/^May run out about [A-Za-z]{3} \d{2}:\d{2} · early estimate$/);
+  assert.equal(await page.locator('.run-out svg').count(),1);
+  assert.equal(await page.locator('#guide').isVisible(),false);
   const antigravity = page.locator('.provider[data-provider="Antigravity"]');
   assert.equal(await antigravity.locator('.quota-divider').count(),1);
   assert.equal(await antigravity.getByText('not started',{exact:true}).getAttribute('title'),'Reset time unavailable');
@@ -66,7 +78,7 @@ try {
       const body = document.querySelector('#note');
       const box = body.getBoundingClientRect();
       const last = document.querySelector('footer').getBoundingClientRect();
-      const text = [...document.querySelectorAll('#note h1,#note h2,.quota-name,.reset,.usage strong,.hero-title,.provider-name')];
+      const text = [...document.querySelectorAll('#note h1,#note h2,.quota-name,.reset,.usage strong,.hero-title,.provider-name,.run-out,#guide p,#guide button')];
       const clipped = text.some(e=>e.scrollWidth>e.clientWidth+1);
       const root = getComputedStyle(document.documentElement);
       const css = key=>root.getPropertyValue('--'+key).trim().slice(1);
@@ -132,14 +144,16 @@ try {
   assert.equal(await details.getByText('87% remaining',{exact:true}).count(),1);
   assert.equal(await details.getByText('Plus plan',{exact:true}).count(),1);
   assert.match(await details.locator('#details-meta').textContent(),/Checked \d{2}:\d{2} \((?:3|4) min ago\)/);
-  assert.equal(await details.getByText(/^Using 1[.,]4x faster than the window passes$/).count(),1);
-  assert.equal(await details.getByText('Should last until the reset',{exact:true}).count(),1);
-  assert.equal(await details.getByText(/^At this rate it runs out about [A-Za-z]{3} \d{2}:\d{2}, 1h 28m before the reset$/).count(),1);
-  assert.equal(await details.getByText('early estimate',{exact:true}).count(),1);
-  assert.equal(await details.getByText('Window length 7 days',{exact:true}).count(),1);
+  assert.equal(await details.getByText(/^Should last until the reset · under pace \(0x\)$/).count(),1);
+  assert.equal(await details.getByText(/^May run out about [A-Za-z]{3} \d{2}:\d{2}, 1h 28m before reset · early estimate$/).count(),1);
+  // "day 1 of 7" already gives the length.
+  assert.equal(await details.getByText('Window length 7 days',{exact:true}).count(),0);
   assert.equal(await details.locator('.elapsed-marker:not([hidden])').count(),1);
-  assert.equal(await details.getByText(/^Tightest limit: Weekly · 87% left$/).count(),1);
-  assert.equal(await details.getByText(/^Soonest reset: 5-hour session/).count(),1);
+  // The incident first, then the limits, then the quiet facts.
+  const top = selector=>details.locator(selector).first().evaluate(e=>e.getBoundingClientRect().top);
+  assert.ok(await top('.details-health.incident') < await top('.details-quota'));
+  assert.ok(await top('.details-quota') < await top('#details-meta'));
+  assert.equal(await details.getByText(/Tightest limit|Soonest reset|Usage is current/).count(),0);
   assert.deepEqual(await details.locator('.details-reset').allTextContents(),
     await codex.locator('.reset').evaluateAll(nodes=>nodes.map(node=>node.title)));
   assert.equal(await details.getByText(/^Now: day \d of 7 · /).count(),1);
@@ -151,6 +165,30 @@ try {
   const tabStrip = details.getByRole('tablist');
   await tabStrip.getByRole('tab',{name:'Months'}).waitFor();
   assert.deepEqual(await tabStrip.getByRole('tab').allTextContents(),['Quota','Overview','Models','Daily','Hours','Projects','Activity','Months']);
+  const tab = name=>tabStrip.getByRole('tab',{name});
+  const oneRow = async ()=>new Set(await tabStrip.getByRole('tab').evaluateAll(nodes=>nodes.map(node=>node.offsetTop))).size;
+  const tabsFit = ()=>tabStrip.getByRole('tab').evaluateAll(nodes=>nodes.every(node=>
+    node.scrollWidth<=node.clientWidth+1 && node.getBoundingClientRect().right<=innerWidth));
+  assert.equal(await oneRow(),1);
+  assert.ok(await tabsFit());
+  await tab('Quota').focus();
+  for (const [key,name] of [['ArrowRight','Overview'],['End','Months'],['ArrowRight','Quota'],['ArrowLeft','Months'],['Home','Quota']]) {
+    await page.keyboard.press(key);
+    assert.equal(await tab(name).getAttribute('aria-selected'),'true',key);
+    assert.equal(await tab(name).evaluate(e=>document.activeElement===e && e.tabIndex===0),true,key);
+    const panel = page.locator('#'+await tab(name).getAttribute('aria-controls'));
+    assert.equal(await panel.getAttribute('role'),'tabpanel');
+    assert.equal(await panel.getAttribute('aria-labelledby'),await tab(name).getAttribute('id'));
+    assert.equal(await panel.isVisible(),true,key);
+  }
+  assert.equal(await tabStrip.locator('[tabindex="0"]').count(),1);
+  await page.setViewportSize({width:375,height:480});
+  assert.equal(await oneRow(),2);
+  assert.ok(await tabsFit());
+  await page.setViewportSize({width:440,height:400});
+  await tab('Overview').click();
+  assert.equal((await details.locator('#details-tokens').innerText()).split('$12.50').length-1,1);
+  assert.equal((await details.locator('#details-tokens').innerText()).split('6.9m tokens').length-1,1);
   for (const [tab,text] of [['Overview','Cost per message'],['Models','preview-model'],['Daily',/Wed,? 2 Dec/],['Hours','14:00'],['Projects','preview-project'],['Activity','Longest stretch'],['Months','December 2026']]) {
     await tabStrip.getByRole('tab',{name:tab}).click();
     assert.equal(await details.locator('#token-view').getByText(text).count(),1,tab);
@@ -172,14 +210,14 @@ try {
   await copilot.getByRole('button',{name:'GitHub Copilot subscription details'}).press('Enter');
   const copilotDetails = page.getByRole('dialog',{name:'GitHub Copilot subscription details',exact:true});
   assert.equal(await copilotDetails.locator('.elapsed-marker:not([hidden])').count(),1);
-  assert.equal(await copilotDetails.getByText('Should last until the reset',{exact:true}).count(),0);
+  assert.equal(await copilotDetails.getByText(/^Should last until the reset/).count(),0);
   await page.keyboard.press('Escape');
   await page.setViewportSize({width:440,height:660});
 
   await page.goto(new URL('?fixture=stale',target).href);
   assert.equal(await hero.getByRole('heading').textContent(),'Tightest limit · last known');
   assert.equal(await hero.locator('.hero-title').textContent(),'Claude · Weekly');
-  assert.equal(await hero.locator('.hero-summary').textContent(),'8% left');
+  assert.equal(await hero.locator('.hero-summary').textContent(),'92% used');
   assert.equal(await page.locator('.provider[data-provider="Claude"] .quota.warn .reset').textContent(),'-');
   await page.goto(new URL('?fixture=empty',target).href);
   assert.equal(await hero.isVisible(),false);
@@ -187,6 +225,105 @@ try {
   const codexCard = page.locator('.provider[data-provider="Codex / ChatGPT"]');
   assert.equal(await codexCard.getByText('Usage unavailable',{exact:true}).count(),1);
   assert.equal(await codexCard.locator('.sign-in').count(),0);
+  const guide = page.locator('#guide');
+  assert.equal(await guide.locator('p').textContent(),'No usage could be read: check your connection, then refresh.');
+  await guide.getByRole('button',{name:'Refresh now'}).press('Enter');
+  assert.match(await page.locator('#status').textContent(),/Last checked/);
+  assert.equal(await guide.getByRole('button',{name:'Refresh now'}).evaluate(e=>document.activeElement===e),true);
+  // Guide states
+  const visit = name=>page.goto(new URL('?fixture='+name,target).href);
+  const guideText = ()=>guide.locator('p').textContent();
+  const retry = 'No usage could be read: check your connection, then refresh.';
+  const focusOn = selector=>page.evaluate(s=>document.activeElement===document.querySelector(s),selector);
+  // Shown at both widths, whole and inside the window.
+  const readable = async selector=>{
+    for (const width of [440,375]) {
+      await page.setViewportSize({width,height:660});
+      const nodes = page.locator(selector);
+      assert.ok(await nodes.count(),selector);
+      assert.ok(await nodes.evaluateAll(all=>all.every(e=>{
+        const box = e.getBoundingClientRect();
+        return box.height>0 && box.left>=0 && box.right<=innerWidth && e.scrollWidth<=e.clientWidth+1 && e.scrollHeight<=e.clientHeight+1;
+      })),selector+' at '+width);
+    }
+    await page.setViewportSize({width:440,height:660});
+  };
+  await visit('noncore');
+  assert.equal(await guide.isVisible(),false);
+  await page.getByRole('button',{name:'Refresh usage'}).click();
+  assert.equal(await guideText(),retry);
+  await visit('waiting');
+  assert.equal(await guide.isVisible(),false);
+  await visit('none');
+  assert.equal(await guideText(),'No subscription is shown: choose which ones to follow in Settings.');
+  await readable('#guide p, #guide button');
+  await visit('mixed');
+  assert.equal(await guideText(),retry);
+  assert.deepEqual(await guide.getByRole('button').allTextContents(),['Refresh now']);
+  await readable('#guide p, #guide button');
+  await page.locator('#note').screenshot({path:output+'/Guide mixed.png'});
+  await visit('several');
+  assert.equal(await guideText(),'No usage to show yet: use the buttons on the cards below to sign in or set up.');
+  assert.equal(await guide.getByRole('button').count(),0);
+  assert.equal(await page.locator('.provider .sign-in').count(),4);
+  await readable('#guide p');
+  await page.locator('#note').screenshot({path:output+'/Guide several.png'});
+  await visit('signin');
+  assert.equal(await guide.getByRole('button').count(),0);
+  await visit('node');
+  assert.equal(await guideText(),'No usage could be read: Quota Desk needs Node.js, so install it, then refresh.');
+  await readable('#guide p, #guide button');
+  await visit('recover');
+  await guide.getByRole('button',{name:'Refresh now'}).press('Enter');
+  await guide.waitFor({state:'hidden'});
+  assert.equal(await focusOn('.provider-trigger'),true);
+  // No projection on a used-up limit or a stale reading.
+  await visit('spent');
+  assert.equal(await page.locator('.run-out').count(),0);
+  await page.getByRole('button',{name:'Codex / ChatGPT subscription details'}).click();
+  const open = page.locator('#details');
+  assert.equal(await open.getByText('Used up until the reset',{exact:true}).count(),1);
+  assert.equal(await open.getByText('Window length 5 hours',{exact:true}).isVisible(),true);
+  await page.keyboard.press('Escape');
+  // A failed refresh ends every projection.
+  await visit('failing');
+  assert.equal(await page.locator('.run-out').count(),3);
+  await readable('.run-out, .run-out span');
+  await page.getByRole('button',{name:'Codex / ChatGPT subscription details'}).click();
+  assert.equal(await open.getByText(/^Runs out about [A-Za-z]{3} \d{2}:\d{2}, 1h 28m before reset · 1[.,]4x pace$/).count(),1);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'Refresh usage'}).click();
+  assert.match(await page.locator('#status').textContent(),/^Refresh failed/);
+  assert.equal(await page.locator('.run-out').count(),0);
+  await page.getByRole('button',{name:'Codex / ChatGPT subscription details'}).click();
+  assert.equal(await open.getByText(/Runs out|May run out|Should last/).count(),0);
+  await page.keyboard.press('Escape');
+  await visit('long');
+  const long = page.locator('.quota-name[title="GPT-5.3-Codex-Spark / 5-hour"]');
+  assert.equal(await long.textContent(),'GPT-5.3-Codex-Spark / 5-hour');
+  assert.ok(await long.evaluate(e=>e.scrollWidth>e.clientWidth && getComputedStyle(e).textOverflow==='ellipsis'));
+  assert.equal(new Set(await page.locator('.quota').evaluateAll(rows=>rows.map(row=>row.getBoundingClientRect().height))).size,1);
+  await visit('one');
+  assert.equal(await guideText(),'No usage to show yet: sign in to Codex / ChatGPT to see your limits.');
+  await readable('#guide p, #guide button');
+  await page.evaluate(()=>{ window.openedSignIn = undefined; });
+  await guide.getByRole('button',{name:'Sign in to Codex / ChatGPT'}).press('Enter');
+  assert.equal(await page.evaluate(()=>window.openedSignIn),signIns.codex.url);
+  // End guide states
+  // Both kinds of warning, in every theme.
+  await page.goto(new URL('?fixture=runout',target).href);
+  assert.equal(await page.locator('.provider .run-out:not(.early)').count(),1);
+  assert.match(await page.locator('.provider .run-out:not(.early)').textContent(),/^Runs out about [A-Za-z]{3} \d{2}:\d{2}, before reset$/);
+  assert.equal(await page.locator('.provider .run-out.early').count(),1);
+  assert.equal(await hero.locator('.run-out.early').count(),1);
+  for (const style of styles) {
+    await control.click();
+    await dialog.getByRole('button',{name:style,exact:true}).click();
+    await page.waitForFunction(()=>document.activeElement?.id==='styles',null,{timeout:1000});
+    await checkFit(style+' run-out');
+  }
+  await control.click();
+  await dialog.getByRole('button',{name:'Modern',exact:true}).click();
   await page.goto(new URL('?fixture=missing',target).href);
   assert.equal(await page.locator('.provider[data-provider="Claude"]').getByText('8.03 USD left',{exact:true}).count(),1);
   assert.equal(await codexCard.getByText('Provider app not found',{exact:true}).count(),1);

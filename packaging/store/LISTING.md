@@ -11,7 +11,7 @@ AT A GLANCE
 The limit that runs out first is at the top. Below it are the 5-hour, weekly and monthly limits of each provider, with a countdown to the reset. Usage refreshes every five minutes.
 
 WILL IT LAST?
-Open a provider to see your pace and an estimate of when a limit runs out. Token counts and estimated cost per model, day and project come from the session logs on your PC.
+The widget warns you when a limit is likely to run out before it resets. Open a provider to see your pace and the estimate. Token counts and estimated cost per model, day and project come from the session logs on your PC.
 
 SMALL OR LARGE
 Keep the full widget on your desktop, use the mini widget that floats on your screen or sits on the taskbar, or open it from the tray icon. Choose from 17 styles.
@@ -29,7 +29,14 @@ Cost is an estimate at API list prices, not what your subscription charges. Quot
 
 ## What's new in this version
 
-Leave empty for the first submission.
+Version 0.5.7:
+
+```text
+- The widget warns you when a limit is likely to run out before it resets, and says when.
+- When no usage can be shown, one sentence says what to do next, with the button for it.
+- The details window puts the limits first and all tabs in one row.
+- A failed refresh is shown as failed, with the last reading.
+```
 
 ## Product features
 

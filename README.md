@@ -7,9 +7,9 @@ Quota Desk is a Windows desktop widget that shows how much of your AI subscripti
 Quota Desk is an independent project. It is not affiliated with Anthropic, OpenAI, Google or GitHub.
 
 <p>
-  <a href="https://github.com/dn-lx/quota-desk/releases/latest/download/QuotaDesk-x64-Setup.exe"><b>⬇ Download Quota Desk for Windows 11 (x64)</b></a>
+  <a href="https://apps.microsoft.com/detail/9PHG8GBRNJQ1"><b>⬇ Get Quota Desk from the Microsoft Store</b></a>
   <br>
-  <sub><a href="https://github.com/dn-lx/quota-desk/releases/latest">Release notes and checksum</a> · unsigned build · installs for your user only</sub>
+  <sub>Windows 11 (x64) · or the <a href="https://github.com/dn-lx/quota-desk/releases/latest/download/QuotaDesk-x64-Setup.exe">setup file</a> (<a href="https://github.com/dn-lx/quota-desk/releases/latest">release notes and checksum</a>)</sub>
 </p>
 
 <img src="docs/images/widget.png" width="440" alt="The Quota Desk widget: the tightest limit at the top, then 5-hour, weekly and monthly usage for each provider">
@@ -18,12 +18,16 @@ All screenshots show sample data.
 
 ## Install
 
+**From the Microsoft Store (recommended).** Get [Quota Desk](https://apps.microsoft.com/detail/9PHG8GBRNJQ1). Microsoft signs it, so Windows shows no warning, and the Store keeps it up to date. Then continue with step 4.
+
+**With the setup file.**
+
 1. Download [QuotaDesk-x64-Setup.exe](https://github.com/dn-lx/quota-desk/releases/latest/download/QuotaDesk-x64-Setup.exe) and open it.
-2. The build is not code-signed yet, so Windows SmartScreen may warn you. If you trust this repository, select **More info**, then **Run anyway**.
+2. The setup file is not code-signed yet, so Windows SmartScreen may warn you. If you trust this repository, select **More info**, then **Run anyway**.
 3. Follow the setup. The desktop shortcut is optional. No administrator rights are needed.
 4. Open **Quota Desk** from Start, then sign in to your providers through their own programs. The card says when a program is missing or needs a sign-in, and has a button for it.
 
-Setup includes the Node.js runtime that the usage reader needs. If WebView2 is missing, setup starts Microsoft's installer for it. To update, run the newer setup over the installed app; your preferences are kept. To remove it, use **Settings → Apps** in Windows.
+Both versions include the Node.js runtime that the usage reader needs. If WebView2 is missing, the setup file starts Microsoft's installer for it. To update by hand, run the newer setup over an app that was installed with the setup file; your preferences are kept. To remove either version, use **Settings → Apps** in Windows. The Store version's settings go with it; those of the setup version stay until you delete them.
 
 ## Usage details and updates
 
@@ -31,7 +35,7 @@ Click a subscription to open its details in a window of its own, which you can p
 
 **Overview** leads with what the period cost and whether that is up or down on the week before, then shows what prompt caching saved, where the tokens went, cost per day split by model, and plain sentences on what stands out (top model and project, busiest weekday and hour, cost per working hour). **Hours** adds a week-by-hour heatmap.
 
-An installed copy checks GitHub for a newer release shortly after it starts and every hour, installs it and restarts. The download is checked against the release's checksum. The builds are not code-signed, so this trusts whoever can publish releases here. To switch it off, open **Settings**, then **Desktop**, and clear **Install updates automatically**.
+The Store updates the Store version. A copy installed with the setup file checks GitHub for a newer release shortly after it starts and every hour, installs it and restarts. The download is checked against the release's checksum. The setup file is not code-signed, so this trusts whoever can publish releases here. To switch it off, open **Settings**, then **Desktop**, and clear **Install updates automatically**.
 
 ## Mini widget, taskbar and tray
 
@@ -69,7 +73,7 @@ Quota Desk reads usage only in ways the providers offer themselves. It never ope
 
 The first four are on at first. Turn the others on in **Settings → Providers**; the details of each provider name its variable. Cursor, Grok, Z.ai, Alibaba and Devin were removed in version 0.5.6, because they offer no such way for a personal plan.
 
-The [privacy page](docs/PRIVACY.md) lists everything Quota Desk reads, stores and sends. Missing readings show as unavailable and cached readings as out of date. Usage refreshes every five minutes, and preferences are stored under `%LOCALAPPDATA%/OrchestraWidget`.
+The [privacy page](docs/PRIVACY.md) lists everything Quota Desk reads, stores and sends. Missing readings show as unavailable and cached readings as out of date. Usage refreshes every five minutes, and preferences are stored under `%LOCALAPPDATA%/OrchestraWidget`, or in the app's private folder with the Store version.
 
 **History.** Each reading is also kept for 30 days in `history.jsonl` in that folder, on this computer only. The Quota tab uses it to chart how each limit was used up and where earlier windows ended.
 
@@ -79,7 +83,7 @@ The [privacy page](docs/PRIVACY.md) lists everything Quota Desk reads, stores an
 
 | Problem | What to do |
 | --- | --- |
-| Windows warns about setup | The builds are not signed yet. Download only from this repository. To check the file, run `Get-FileHash QuotaDesk-x64-Setup.exe` in PowerShell and compare the result with the `.sha256` file of the [release](https://github.com/dn-lx/quota-desk/releases/latest). |
+| Windows warns about setup | The setup file is not signed yet; the Microsoft Store version is. Download only from this repository. To check the file, run `Get-FileHash QuotaDesk-x64-Setup.exe` in PowerShell and compare the result with the `.sha256` file of the [release](https://github.com/dn-lx/quota-desk/releases/latest). |
 | A provider asks you to sign in | Select **Sign in** on its card, finish in the provider's app, then select **Refresh**. |
 | "Provider app not found" | Quota Desk asks the provider's own program for your usage. Install the one listed under [Providers and privacy](#providers-and-privacy), then select **Refresh**. |
 | "Usage unavailable" or "Out of date" | Check that the provider's own app works and that you are online, then select **Refresh**. A full reading can take up to a minute. |
@@ -94,7 +98,7 @@ Open a [bug report](https://github.com/dn-lx/quota-desk/issues/new?template=bug_
 
 ## Code signing policy
 
-Quota Desk plans to use free code signing from [SignPath Foundation](https://signpath.org/). It is not active yet, so the builds are unsigned. See the [code signing policy](docs/CODE_SIGNING_POLICY.md).
+Quota Desk plans to use free code signing from [SignPath Foundation](https://signpath.org/). It is not active yet, so the setup file is unsigned. Microsoft signs the Store version. See the [code signing policy](docs/CODE_SIGNING_POLICY.md).
 
 ## Run from source
 

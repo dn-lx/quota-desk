@@ -1,6 +1,6 @@
 # Microsoft Store package
 
-Quota Desk as a Microsoft Store app. The **Store package** workflow builds the package, uses it on a Windows build machine and runs Microsoft's certification tool.
+Quota Desk as a Microsoft Store app, public since January 2027: [Quota Desk, 9PHG8GBRNJQ1](https://apps.microsoft.com/detail/9PHG8GBRNJQ1). The **Store package** workflow builds the package, uses it on a Windows build machine and runs Microsoft's certification tool.
 
 `Build-Store.ps1` packs the files that `installer/Build-Installer.ps1` staged and adds `widget/store.marker`. With that file:
 
