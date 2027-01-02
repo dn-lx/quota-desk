@@ -337,7 +337,8 @@ function renderTightest(visible: Provider[], colorFor: (provider: Provider, inde
 
 // With nothing to read from any provider: one sentence on what to do next, and the button that does it.
 function renderGuide(visible: Provider[]) {
-  const emptySelection = preferences.providers?.length === 0;
+  // Also when the saved choice holds only providers that no longer exist: a good reading then shows none.
+  const emptySelection = preferences.providers?.length === 0 || (!visible.length && Boolean(lastRead) && !readFailed);
   // Nothing shown yet can also mean the chosen providers only arrive with the first reading.
   const waiting = !emptySelection && !readFailed &&
     (visible.some(provider=>provider.Status === 'Waiting for reading') || (!visible.length && !lastRead));
@@ -349,7 +350,7 @@ function renderGuide(visible: Provider[]) {
   const blocked = visible.filter(provider=>signInActions[providerIds[provider.Name]] &&
     (/sign in/i.test(provider.Status) || appMissing(provider)));
   // A reading that merely failed is worth another try before anyone is sent to sign in or set up.
-  const failed = visible.some(provider=>provider.Status !== 'Current' && !blocked.includes(provider));
+  const failed = readFailed || visible.some(provider=>provider.Status !== 'Current' && !blocked.includes(provider));
   const node = visible.some(provider=>provider.Status === 'Node.js missing');
   const target = !failed && blocked.length === 1 ? blocked[0] : undefined;
   let button: HTMLButtonElement | undefined = element('button','sign-in');
@@ -1354,7 +1355,8 @@ async function showDetailsWindow() {
     signIns.clear();
     for (const [name,state] of payload.signIns) signIns.set(name,state);
     const status = byId('details-refresh-status');
-    status.textContent = payload.busy ? 'Refreshing usage…' : status.textContent && 'Usage refreshed.';
+    status.textContent = payload.busy ? 'Refreshing usage…' :
+      status.textContent && (readFailed ? 'Refresh failed. Showing the last reading.' : 'Usage refreshed.');
     status.hidden = !payload.busy && !status.textContent;
     detailsRefresh.disabled = payload.busy;
     detailsRefresh.classList.toggle('busy',payload.busy);
