@@ -128,7 +128,13 @@ function Test-Uninstall {
     Test-Step 'Uninstall removes everything while Quota Desk runs' {
         . "$PSScriptRoot/../widget/startup.ps1"
         Set-Startup $true "$directory\Quota Desk.exe"
-        $code = Invoke-Setup "$directory\Uninstall.exe"
+        # Keeps the program file locked until the first round of deleting is over, as Windows sometimes does.
+        $lock = [IO.File]::Open("$directory\editions\tauri\quota-desk.exe", 'Open', 'Read', 'Read')
+        try {
+            $code = Invoke-Setup "$directory\Uninstall.exe"
+            $null = Wait-Until 60 { !(Test-Path -LiteralPath "$directory\runtime") }
+            Start-Sleep -Seconds 2
+        } finally { $lock.Dispose() }
         Assert-That ($code -eq 0) "The uninstaller ended with code $code."
         if (!(Wait-Until 60 { !(Test-Path -LiteralPath $directory) })) {
             $left = @(Get-ChildItem -LiteralPath $directory -Recurse -Force | ForEach-Object { $_.FullName.Substring($directory.Length) })

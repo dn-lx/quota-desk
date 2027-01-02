@@ -207,13 +207,21 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\${PRODUCT}.lnk"
   DeleteRegKey HKCU "${UNINSTALL}"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCT}"
-  RMDir /r "$INSTDIR\icons"
-  RMDir /r "$INSTDIR\widget"
-  RMDir /r "$INSTDIR\editions"
-  RMDir /r "$INSTDIR\scripts"
-  RMDir /r "$INSTDIR\runtime"
-  Delete "$INSTDIR\Quota Desk.exe"
-  Delete "$INSTDIR\LICENSE"
-  Delete "$INSTDIR\Uninstall.exe"
+  ; Windows can keep the file of a program that just closed locked for a moment, so try for up to 10 seconds.
+  ${For} $0 1 20
+    ClearErrors
+    RMDir /r "$INSTDIR\icons"
+    RMDir /r "$INSTDIR\widget"
+    RMDir /r "$INSTDIR\editions"
+    RMDir /r "$INSTDIR\scripts"
+    RMDir /r "$INSTDIR\runtime"
+    Delete "$INSTDIR\Quota Desk.exe"
+    Delete "$INSTDIR\LICENSE"
+    Delete "$INSTDIR\Uninstall.exe"
+    ${IfNot} ${Errors}
+      ${Break}
+    ${EndIf}
+    Sleep 500
+  ${Next}
   RMDir "$INSTDIR"
 SectionEnd
