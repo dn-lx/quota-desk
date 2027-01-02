@@ -28,6 +28,7 @@ const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) 
 const note = byId('note');
 const list = byId('providers');
 const hero = byId('tightest');
+const guide = byId('guide');
 const status = byId('status');
 const gallery = byId<HTMLDialogElement>('gallery');
 const details = byId<HTMLDialogElement>('details');
@@ -54,7 +55,8 @@ const icons = {
   minimize:'<path d="M6 12h12"/>',
   close:'<path d="m6 6 12 12M18 6 6 18"/>',
   external:'<path d="M13 5h6v6m0-6-8 8m6 0v5h-11v-11h5"/>',
-  chevron:'<path d="m9 6 6 6-6 6"/>'
+  chevron:'<path d="m9 6 6 6-6 6"/>',
+  alert:'<path d="M12 4 2.5 20h19zM12 10v4.5m0 2.8v.2"/>'
 };
 function icon(name: keyof typeof icons) {
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + icons[name] + '</svg>';
@@ -118,6 +120,14 @@ if (fixtureMode === 'missing') {
   Object.assign(fixture[0],{Status:'Provider app not found',Windows:[],Credits:''});
   Object.assign(fixture[1],{Status:'Current',Windows:[],Credits:'8.03 USD'});
 }
+// A firm projection and an early one, both ending before their reset.
+if (fixtureMode === 'runout') {
+  Object.assign(fixture[0].Windows[1],{Confidence:'established'});
+  fixture[1].Status = 'Current';
+  Object.assign(fixture[1].Windows[0],{Used:74,PaceStatus:'ahead',Confidence:'early',BurnMultiple:1.9,
+    RunsOutAt:new Date(fixtureTime+20*minute).toISOString()});
+}
+if (fixtureMode === 'signin') fixture.forEach(provider=>{ Object.assign(provider,{Status:'Sign in to read usage',Windows:[],Credits:''}); });
 if (fixtureMode === 'catalog') {
   for (const Name of Object.keys(catalog)) {
     if (!names.includes(Name)) fixture.push({Name,Status:'Sign in to read usage',Windows:[]});
@@ -129,6 +139,7 @@ let theme = themes[0];
 let committedTheme = themes[0];
 let preferences: Preferences = {};
 let lastRead: Date | undefined;
+let readFailed = false;
 let showUpdateAge = false;
 let busy = false;
 let freshPending = false;
@@ -212,6 +223,29 @@ function countdown(time: number, now: number, shared: boolean) {
   return shared ? days : days+' '+Math.floor(left%day/hour)+'h';
 }
 
+// When, at the current pace, a limit ends before its reset. A stale reading projects nothing.
+function runOut(provider: Provider, quota: Quota, now = Date.now()) {
+  const reset = resetTime(quota);
+  const time = Date.parse(quota.RunsOutAt ?? '');
+  if (provider.Status !== 'Current' || quota.Used >= 100 || reset === undefined || !(time > now && time < reset)) return;
+  return {time,reset,early:quota.Confidence === 'early'};
+}
+
+const soonLabel = (time: number) => time-Date.now() < 7*day ? weekday.format(time)+' '+clock(new Date(time)) : localDateTime(time);
+
+// The warning on the main widget: an icon and words, so it does not rest on colour.
+function runOutNote(provider: Provider, quota: Quota) {
+  const projected = runOut(provider,quota);
+  if (!projected) return;
+  const note = element('p',projected.early ? 'run-out early' : 'run-out');
+  note.dataset.runOut = String(projected.time);
+  note.insertAdjacentHTML('afterbegin',icon('alert'));
+  note.append(element('span','',projected.early
+    ? 'May run out about '+soonLabel(projected.time)+' · early estimate'
+    : 'Runs out about '+soonLabel(projected.time)+', before reset'));
+  return note;
+}
+
 function renderTimes() {
   const now = Date.now();
   if (details.open) detailTimeUpdates.forEach(update=>update(now));
@@ -224,6 +258,7 @@ function renderTimes() {
     const text = 'Now: day '+today.day+' of '+today.total;
     if (label.textContent !== text) label.textContent = text;
   }
+  for (const node of note.querySelectorAll<HTMLElement>('[data-run-out]')) node.hidden = Number(node.dataset.runOut) <= now;
   for (const node of note.querySelectorAll<HTMLElement>('[data-reset-time]')) {
     const time = Number(node.dataset.resetTime);
     const shared = node.classList.contains('shared-reset');
@@ -269,7 +304,7 @@ function renderTightest(visible: Provider[], colorFor: (provider: Provider, inde
   const heading = element('h2','',provider.Status === 'Current' ? 'Tightest limit' : 'Tightest limit · last known');
   heading.id = 'tightest-heading';
   const summary = element('p','hero-summary');
-  summary.append(element('strong','',usageNumber.format(100-quota.Used)+'% left'));
+  summary.append(element('strong','',usageNumber.format(quota.Used)+'% used'));
   const time = resetTime(quota);
   if (time !== undefined) {
     const reset = element('span','hero-reset');
@@ -278,7 +313,40 @@ function renderTightest(visible: Provider[], colorFor: (provider: Provider, inde
     summary.append(reset);
   }
   text.append(heading,element('p','hero-title',provider.Name+' · '+quota.Label),summary);
+  const warning = runOutNote(provider,quota);
+  if (warning) text.append(warning);
   hero.replaceChildren(ring,text);
+}
+
+// With nothing to read from any provider: one sentence on what to do next, and the button that does it.
+function renderGuide(visible: Provider[]) {
+  const waiting = !readFailed && visible.some(provider=>provider.Status === 'Waiting for reading');
+  guide.hidden = waiting || visible.some(provider=>provider.Windows.length > 0 || Boolean(balance(provider)));
+  if (guide.hidden) {
+    guide.replaceChildren();
+    return;
+  }
+  const focused = guide.contains(document.activeElement);
+  const able = visible.filter(provider=>signInActions[providerIds[provider.Name]]);
+  const target = able.find(provider=>/sign in/i.test(provider.Status)) ?? able.find(appMissing);
+  const button = element('button','sign-in');
+  button.type = 'button';
+  let sentence: string;
+  if (!visible.length) {
+    sentence = 'No subscription is shown: choose which ones to follow in Settings.';
+    button.textContent = 'Open Settings';
+    button.addEventListener('click',()=>settings.click());
+  } else if (target) {
+    sentence = 'No usage to show yet: '+(appMissing(target) ? 'set up ' : 'sign in to ')+target.Name+' to see your limits.';
+    configureSignIn(button,target);
+    button.addEventListener('click',()=>void signInToProvider(target.Name));
+  } else {
+    sentence = 'No usage could be read: check your connection, then refresh.';
+    button.textContent = 'Refresh now';
+    button.addEventListener('click',()=>void refreshUsage(true));
+  }
+  guide.replaceChildren(element('p','',sentence),button);
+  if (focused) button.focus({preventScroll:true});
 }
 
 function renderProviders() {
@@ -291,6 +359,7 @@ function renderProviders() {
     return '#'+palette[(coreIndex >= 0 ? coreIndex : index) % palette.length];
   };
   renderTightest(visible,colorFor);
+  renderGuide(visible);
   list.replaceChildren(...visible.map((provider, i) => {
     const stale = provider.Windows.length > 0 && provider.Status !== 'Current';
     const card = element('section',stale ? 'provider stale' : 'provider');
@@ -388,6 +457,8 @@ function renderProviders() {
       }
       row.append(label,usage,reset);
       card.append(row);
+      const warning = runOutNote(provider,q);
+      if (warning) card.append(warning);
     }
     return card;
   }));
@@ -568,7 +639,27 @@ function trendFor(name: string, quota: Quota): HTMLElement | undefined {
   return box;
 }
 
-function renderDetailQuota(quota: Quota, grouped: boolean) {
+// One sentence on whether this limit will last.
+function paceLine(provider: Provider, quota: Quota, now: number) {
+  if (provider.Status !== 'Current') return '';
+  if (quota.Used >= 100) return 'Used up until the reset';
+  const multiple = quota.BurnMultiple;
+  const burn = multiple == null ? '' : usageNumber.format(multiple)+'x';
+  const pace = quota.PaceStatus || (multiple == null ? '' : multiple > 1 ? 'ahead' : multiple < 1 ? 'behind' : 'on_pace');
+  const early = quota.Confidence === 'early' ? ' · early estimate' : '';
+  const projected = runOut(provider,quota,now);
+  if (projected) {
+    const earlyBy = projected.reset-projected.time < minute ? 'less than 1m' : countdown(projected.reset,projected.time,false);
+    return (early ? 'May run out' : 'Runs out')+' about '+soonLabel(projected.time)+', '+earlyBy+' before reset'+
+      (early || (burn ? ' · '+burn+' pace' : ''));
+  }
+  if (pace === 'ahead') return (burn ? 'Using '+burn+' faster than the window passes' : 'Ahead of pace')+early;
+  if (resetTime(quota) === undefined || !(pace || Number.isFinite(Date.parse(quota.RunsOutAt ?? '')))) return '';
+  const rate = pace === 'behind' ? ' · under pace' : pace === 'on_pace' ? ' · on pace' : '';
+  return 'Should last until the reset'+rate+(rate && burn ? ' ('+burn+')' : '')+early;
+}
+
+function renderDetailQuota(provider: Provider, quota: Quota, grouped: boolean) {
   const row = element('section','details-quota');
   const values = element('div','details-values'+(quota.Used>=80?' warn':''));
   const remaining = 100-quota.Used;
@@ -584,38 +675,19 @@ function renderDetailQuota(quota: Quota, grouped: boolean) {
   const length = (quota.WindowSeconds ?? 0)*1000;
   const hasLength = Number.isFinite(length) && length >= 1000;
   const start = time !== undefined && hasLength ? time-length : undefined;
-  const timing = element('div','details-times');
+  const resetLine = element('p','details-when');
   const resetCountdown = element('span');
-  if (time !== undefined || (quota.Reset && quota.Reset !== 'Reset time unavailable')) {
-    const line = element('p');
-    line.append(element('span','details-reset',quota.Reset),resetCountdown);
-    timing.append(line);
-  }
-  if (hasLength) {
-    timing.append(element('p','','Window length '+windowLength(length)));
-    if (start !== undefined && Number.isFinite(new Date(start).getTime())) {
-      timing.append(element('p','','Started '+localDateTime(start)));
-    }
-  }
+  resetLine.hidden = time === undefined && (!quota.Reset || quota.Reset === 'Reset time unavailable');
+  if (!resetLine.hidden) resetLine.append(element('span','details-reset',quota.Reset),resetCountdown);
+  const paceText = element('p','details-pace');
+  // The rest is background: kept, but quiet.
+  const timing = element('div','details-times');
   const elapsedLine = element('p');
-  timing.append(elapsedLine);
-  const multiple = quota.BurnMultiple;
-  const burn = multiple == null ? '' : usageNumber.format(multiple)+'x';
-  const pace = quota.PaceStatus || (multiple == null ? '' : multiple > 1 ? 'ahead' : multiple < 1 ? 'behind' : 'on_pace');
-  if (pace === 'ahead') timing.append(element('p','',burn ? 'Using '+burn+' faster than the window passes' : 'Ahead of pace'));
-  if (pace === 'behind' || pace === 'on_pace') {
-    timing.append(element('p','',(pace === 'behind' ? 'Under pace' : 'On pace')+(burn ? ' ('+burn+')' : '')));
+  const lengthLine = element('p');
+  timing.append(elapsedLine,lengthLine);
+  if (start !== undefined && Number.isFinite(new Date(start).getTime())) {
+    timing.append(element('p','','Started '+localDateTime(start)));
   }
-  const runsOut = Date.parse(quota.RunsOutAt ?? '');
-  if (time !== undefined && Number.isFinite(runsOut) && runsOut < time) {
-    const when = new Date(runsOut);
-    const earlyBy = time-runsOut < minute ? 'less than 1m' : countdown(time,runsOut,false);
-    timing.append(element('p','','At this rate it runs out about '+weekday.format(when)+' '+clock(when)+
-      ', '+earlyBy+' before the reset'));
-  } else if (time !== undefined && (pace || Number.isFinite(runsOut))) {
-    timing.append(element('p','','Should last until the reset'));
-  }
-  if (quota.Confidence === 'early') timing.append(element('p','','early estimate'));
   const spendLine = element('p');
   timing.append(spendLine);
   detailTimeUpdates.push(now=>{
@@ -630,16 +702,24 @@ function renderDetailQuota(quota: Quota, grouped: boolean) {
         usageNumber.format(elapsed)+'% of window elapsed (bar marker)';
     }
     if (time !== undefined) resetCountdown.textContent = ' · '+countdown(time,now,false);
+    const today = time === undefined ? undefined : windowDay(time,length,now);
+    // "day 1 of 7" already tells the length.
+    lengthLine.textContent = hasLength && !today ? 'Window length '+windowLength(length) : '';
+    lengthLine.hidden = !lengthLine.textContent;
+    const pace = paceLine(provider,quota,now);
+    paceText.textContent = pace;
+    paceText.hidden = !pace;
+    paceText.classList.toggle('short',/^(Runs out|Used up)/.test(pace));
     const untilReset = (time ?? now)-now;
-    spendLine.hidden = untilReset <= 0;
-    if (untilReset > 0) {
+    spendLine.hidden = untilReset <= 0 || remaining <= 0;
+    if (!spendLine.hidden) {
       const daily = untilReset >= day;
       const unit = daily ? day : hour;
       spendLine.textContent = 'Even-spend guide: about '+spendNumber.format(remaining*unit/untilReset)+
         '% per '+(daily ? 'day' : 'hour')+' until reset';
     }
   });
-  row.append(element(grouped ? 'h4' : 'h3','',quota.Label),values,meter,timing);
+  row.append(element(grouped ? 'h4' : 'h3','',quota.Label),values,meter,resetLine,paceText,timing);
   const trend = detailName ? trendFor(detailName,quota) : undefined;
   if (trend) row.append(trend);
   return row;
@@ -659,20 +739,16 @@ function renderDetails() {
   detailTimeUpdates.length = 0;
   const meta = byId('details-meta');
   meta.replaceChildren();
+  // Only what changes how to read the limits stands above them.
+  const notice = byId('details-notice');
+  notice.replaceChildren();
+  if (provider.Windows.length && provider.Status !== 'Current') notice.append(element('p','details-stale',provider.Status));
   if (provider.Plan?.trim()) {
     const plan = provider.Plan.trim();
     meta.append(element('p','details-plan',/\bplan$/i.test(plan) ? plan : plan+' plan'));
   }
-  meta.append(element('p','',provider.Status === 'Current' ? 'Usage is current' : provider.Status));
-  const health = statusReport[providerIds[provider.Name]];
-  if (health) {
-    const ok = health.Indicator === 'none';
-    const line = element('p','details-health'+(ok ? '' : ' incident'));
-    line.append(element('i','dot'),(ok ? 'Provider status: all systems operational' : 'Provider status: '+health.Description));
-    meta.append(line);
-    for (const item of health.Incidents) meta.append(element('p','details-incident',item.Name+' · '+item.Status));
-    if (!health.Incidents.length && health.Affected.length) meta.append(element('p','details-incident','Affected: '+health.Affected.join(', ')));
-  }
+  if (provider.Credits?.trim()) meta.append(element('p','','Credits: '+provider.Credits));
+  if (provider.Source?.trim()) meta.append(element('p','','Source: '+provider.Source));
   const checkedAt = Date.parse(provider.RefreshedAt ?? '');
   if (Number.isFinite(checkedAt)) {
     const checked = element('p');
@@ -682,27 +758,19 @@ function renderDetails() {
       checked.textContent = 'Checked '+clock(new Date(checkedAt))+' ('+(age ? age+' min ago' : 'just now')+')';
     });
   }
-  if (provider.Source?.trim()) meta.append(element('p','','Source: '+provider.Source));
-  if (provider.Credits?.trim()) meta.append(element('p','','Credits: '+provider.Credits));
-  const quotas = byId('details-quotas');
-  const summary = byId('details-summary');
-  const tightest = provider.Windows.reduce<Quota | undefined>((best,q)=>!best || q.Used>best.Used ? q : best,undefined);
-  summary.replaceChildren();
-  summary.hidden = !tightest;
-  if (tightest) {
-    summary.append(element('p','','Tightest limit: '+tightest.Label+' · '+usageNumber.format(100-tightest.Used)+'% left'));
-    const resets = provider.Windows.flatMap(q=>{
-      const time = resetTime(q);
-      return time === undefined ? [] : [{quota:q,time}];
-    }).sort((a,b)=>a.time-b.time);
-    const nextReset = element('p');
-    summary.append(nextReset);
-    detailTimeUpdates.push(now=>{
-      const soonest = resets.find(reset=>reset.time>now);
-      nextReset.hidden = !soonest;
-      if (soonest) nextReset.textContent = 'Soonest reset: '+soonest.quota.Label+' · '+localDateTime(soonest.time);
-    });
+  const health = statusReport[providerIds[provider.Name]];
+  if (health) {
+    const ok = health.Indicator === 'none';
+    const line = element('p','details-health'+(ok ? '' : ' incident'));
+    line.append(element('i','dot'),(ok ? 'Provider status: all systems operational' : 'Provider status: '+health.Description));
+    (ok ? meta : notice).append(line);
+    if (!ok) {
+      for (const item of health.Incidents) notice.append(element('p','details-incident',item.Name+' · '+item.Status));
+      if (!health.Incidents.length && health.Affected.length) notice.append(element('p','details-incident','Affected: '+health.Affected.join(', ')));
+    }
   }
+  notice.hidden = !notice.childElementCount;
+  const quotas = byId('details-quotas');
   quotas.replaceChildren();
   const groups = new Map<string,HTMLElement>();
   for (const quota of provider.Windows) {
@@ -717,14 +785,15 @@ function renderDetails() {
       }
       groups.set(group,container);
     }
-    container.append(renderDetailQuota(quota,Boolean(group)));
+    container.append(renderDetailQuota(provider,quota,Boolean(group)));
   }
   const action = signInActions[providerIds[provider.Name]];
   if (!provider.Windows.length) {
     quotas.append(element('p','details-empty',balance(provider) ? 'This provider reports no limit, only what is left to spend.'
       : appMissing(provider) ? "Quota Desk asks the provider's own app for your usage, and did not find it on this computer."
         : /sign in/i.test(provider.Status) ? 'Sign in from the widget to see your usage.'
-          : unavailable(provider) ? 'No usage could be read. Press refresh to try again.' : 'No quota windows available.'));
+          : unavailable(provider) ? 'No usage could be read. Press refresh to try again.'
+            : provider.Status === 'Current' ? 'No quota windows available.' : provider.Status));
   }
   const result = signIns.get(provider.Name);
   // Signing in starts on the widget's card; what to do next is shown here only while it is going on.
@@ -819,6 +888,7 @@ function showTokens(name: string) {
   if (!available) {
     strip.hidden = section.hidden = true;
     quotaPanel.hidden = false;
+    linkPanels(false);
     return;
   }
   const overview = tokenReport(id,'month');
@@ -837,12 +907,16 @@ function showTokens(name: string) {
     const button = element('button','',label);
     button.type = 'button';
     button.dataset.tab = tab;
+    button.id = 'tab-'+tab;
     button.setAttribute('role','tab');
     button.setAttribute('aria-selected',String(tab === activeTab));
+    button.setAttribute('aria-controls',tab === 'quota' ? 'details-quota-panel' : 'details-tokens');
+    button.tabIndex = tab === activeTab ? 0 : -1;
     return button;
   }));
   if (!overview.data && !overview.at) strip.append(element('span','tabs-loading','Reading logs…'));
   if (focused) strip.querySelector<HTMLElement>('[aria-selected=true]')?.focus({preventScroll:true});
+  linkPanels(!strip.hidden);
   quotaPanel.hidden = activeTab !== 'quota';
   section.hidden = activeTab === 'quota';
   if (section.hidden) return;
@@ -855,11 +929,26 @@ function showTokens(name: string) {
   byId('token-status').textContent = report.failed ? 'Could not read token usage.'
     : !data ? 'Reading session logs…'
     : empty ? 'No usage recorded in this period.'
+    // The overview opens with the totals itself.
+    : activeTab === 'overview' ? (report.at ? '' : 'Updating…')
     : activeTab === 'months' ? 'All recorded months'
     : totalsText(data)+(report.at ? '' : ' · updating…');
   const view = byId('token-view');
   view.className = ['models','overview'].includes(activeTab) ? activeTab : 'rows';
   view.replaceChildren(...(empty ? [] : activeTab === 'overview' ? overviewView(data,overview.data ?? data) : tokenView(activeTab,data)));
+}
+
+// Panels are tab panels only while there are tabs to name them.
+function linkPanels(tabbed: boolean) {
+  for (const panel of [byId('details-quota-panel'),byId('details-tokens')]) {
+    if (tabbed) {
+      panel.setAttribute('role','tabpanel');
+      panel.setAttribute('aria-labelledby','tab-'+(panel.id === 'details-tokens' ? activeTab === 'quota' ? 'overview' : activeTab : 'quota'));
+      panel.tabIndex = 0;
+    } else {
+      for (const name of ['role','aria-labelledby','tabindex']) panel.removeAttribute(name);
+    }
+  }
 }
 
 function tokenView(tab: string, data: TokenData): HTMLElement[] {
@@ -1029,7 +1118,7 @@ function overviewView(data: TokenData, month: TokenData): HTMLElement[] {
   const best = [...data.Models].sort((a,b)=>b.Cost-a.Cost)[0];
   if (best?.Cost > 0) insights.push(best.Model+' is '+percent(best.Cost,cost)+' of the cost.');
   const project = data.Projects.filter(row=>row.Name !== 'Unknown folder').sort((a,b)=>b.Cost-a.Cost || b.Tokens-a.Tokens)[0];
-  if (project) insights.push('Most of the work was in '+project.Name+' ('+money.format(project.Cost)+').');
+  if (project) insights.push('Most of the work was in '+project.Name+' ('+percent(project.Cost,cost)+' of the cost).');
   const busiest = [...days].sort((a,b)=>b.Cost-a.Cost)[0];
   if (busiest && days.length > 1) insights.push('Your biggest day was '+rowName('daily',busiest.Name)+', at '+money.format(busiest.Cost)+'.');
   const heat = data.Heat;
@@ -1153,6 +1242,19 @@ byId('details-tabs').addEventListener('click',event=>{
   if (!tab || !detailName) return;
   activeTab = tab;
   showTokens(detailName);
+  byId('details-scroll').scrollTop = 0;
+});
+byId('details-tabs').addEventListener('keydown',event=>{
+  const strip = byId('details-tabs');
+  const all = [...strip.querySelectorAll<HTMLButtonElement>('[role=tab]')];
+  const at = all.indexOf(event.target as HTMLButtonElement);
+  const to = event.key === 'ArrowRight' ? (at+1)%all.length : event.key === 'ArrowLeft' ? (at+all.length-1)%all.length
+    : event.key === 'Home' ? 0 : event.key === 'End' ? all.length-1 : -1;
+  if (at < 0 || to < 0 || !detailName) return;
+  event.preventDefault();
+  activeTab = all[to].dataset.tab!;
+  showTokens(detailName);
+  strip.querySelector<HTMLElement>('[aria-selected=true]')?.focus();
   byId('details-scroll').scrollTop = 0;
 });
 function openDetails(name: string) {
@@ -1343,6 +1445,7 @@ async function refreshUsage(fresh = false) {
     if (!isReading(reading)) throw new Error('Invalid quota data');
     providers = reading;
     lastRead = new Date();
+    readFailed = false;
     showUpdateAge = true;
     status.classList.remove('error');
     renderProviders();
@@ -1352,6 +1455,8 @@ async function refreshUsage(fresh = false) {
   } catch {
     const message = lastRead ? 'Refresh failed. Showing reading from '+clock(lastRead) : 'Refresh failed. Check quota setup.';
     tell(message,true);
+    readFailed = true;
+    renderProviders();
     detailStatus.textContent = message;
     detailStatus.classList.add('error');
   } finally {
