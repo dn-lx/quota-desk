@@ -121,13 +121,30 @@ if (fixtureMode === 'missing') {
   Object.assign(fixture[1],{Status:'Current',Windows:[],Credits:'8.03 USD'});
 }
 // A firm projection and an early one, both ending before their reset.
-if (fixtureMode === 'runout') {
+if (fixtureMode === 'runout' || fixtureMode === 'failing') {
   Object.assign(fixture[0].Windows[1],{Confidence:'established'});
   fixture[1].Status = 'Current';
   Object.assign(fixture[1].Windows[0],{Used:74,PaceStatus:'ahead',Confidence:'early',BurnMultiple:1.9,
     RunsOutAt:new Date(fixtureTime+20*minute).toISOString()});
 }
 if (fixtureMode === 'signin') fixture.forEach(provider=>{ Object.assign(provider,{Status:'Sign in to read usage',Windows:[],Credits:''}); });
+// One signed out, the rest read and empty; several missing; missing beside a failed reading.
+if (fixtureMode === 'one') fixture.forEach((provider,i)=>{ Object.assign(provider,{Status:i ? 'Current' : 'Sign in to read usage',Windows:[],Credits:''}); });
+if (fixtureMode === 'several' || fixtureMode === 'mixed') {
+  fixture.forEach(provider=>{ Object.assign(provider,{Status:'Provider app not found',Windows:[],Credits:''}); });
+  if (fixtureMode === 'mixed') fixture[0].Status = 'Usage unavailable';
+}
+if (fixtureMode === 'node') fixture.forEach(provider=>{ Object.assign(provider,{Status:'Node.js missing',Windows:[],Credits:''}); });
+if (fixtureMode === 'waiting' || fixtureMode === 'noncore') {
+  fixture.forEach(provider=>{ Object.assign(provider,{Status:'Waiting for reading',Windows:[],Credits:''}); });
+}
+// Projections that must stay silent: on a used-up limit and on a stale reading.
+if (fixtureMode === 'spent') {
+  delete fixture[0].Windows[1].RunsOutAt;
+  Object.assign(fixture[0].Windows[0],{Used:100,WindowSeconds:5*hour/1000,RunsOutAt:new Date(fixtureTime+hour).toISOString()});
+  Object.assign(fixture[1].Windows[0],{PaceStatus:'ahead',RunsOutAt:new Date(fixtureTime+20*minute).toISOString()});
+}
+if (fixtureMode === 'long') fixture[0].Windows.push(fixtureQuota('GPT-5.3-Codex-Spark / 5-hour',4,'session',5*hour));
 if (fixtureMode === 'catalog') {
   for (const Name of Object.keys(catalog)) {
     if (!names.includes(Name)) fixture.push({Name,Status:'Sign in to read usage',Windows:[]});
@@ -137,7 +154,7 @@ if (fixtureMode === 'catalog') {
 let providers: Provider[] = native ? names.map(Name=>({Name,Status:'Waiting for reading',Windows:[]})) : fixture;
 let theme = themes[0];
 let committedTheme = themes[0];
-let preferences: Preferences = {};
+let preferences: Preferences = fixtureMode === 'none' ? {providers:[]} : fixtureMode === 'noncore' ? {providers:['OpenRouter']} : {};
 let lastRead: Date | undefined;
 let readFailed = false;
 let showUpdateAge = false;
@@ -227,7 +244,7 @@ function countdown(time: number, now: number, shared: boolean) {
 function runOut(provider: Provider, quota: Quota, now = Date.now()) {
   const reset = resetTime(quota);
   const time = Date.parse(quota.RunsOutAt ?? '');
-  if (provider.Status !== 'Current' || quota.Used >= 100 || reset === undefined || !(time > now && time < reset)) return;
+  if (readFailed || provider.Status !== 'Current' || quota.Used >= 100 || reset === undefined || !(time > now && time < reset)) return;
   return {time,reset,early:quota.Confidence === 'early'};
 }
 
@@ -320,19 +337,25 @@ function renderTightest(visible: Provider[], colorFor: (provider: Provider, inde
 
 // With nothing to read from any provider: one sentence on what to do next, and the button that does it.
 function renderGuide(visible: Provider[]) {
-  const waiting = !readFailed && visible.some(provider=>provider.Status === 'Waiting for reading');
+  const emptySelection = preferences.providers?.length === 0;
+  // Nothing shown yet can also mean the chosen providers only arrive with the first reading.
+  const waiting = !emptySelection && !readFailed &&
+    (visible.some(provider=>provider.Status === 'Waiting for reading') || (!visible.length && !lastRead));
   guide.hidden = waiting || visible.some(provider=>provider.Windows.length > 0 || Boolean(balance(provider)));
   if (guide.hidden) {
     guide.replaceChildren();
     return;
   }
-  const focused = guide.contains(document.activeElement);
-  const able = visible.filter(provider=>signInActions[providerIds[provider.Name]]);
-  const target = able.find(provider=>/sign in/i.test(provider.Status)) ?? able.find(appMissing);
-  const button = element('button','sign-in');
+  const blocked = visible.filter(provider=>signInActions[providerIds[provider.Name]] &&
+    (/sign in/i.test(provider.Status) || appMissing(provider)));
+  // A reading that merely failed is worth another try before anyone is sent to sign in or set up.
+  const failed = visible.some(provider=>provider.Status !== 'Current' && !blocked.includes(provider));
+  const node = visible.some(provider=>provider.Status === 'Node.js missing');
+  const target = !failed && blocked.length === 1 ? blocked[0] : undefined;
+  let button: HTMLButtonElement | undefined = element('button','sign-in');
   button.type = 'button';
   let sentence: string;
-  if (!visible.length) {
+  if (emptySelection) {
     sentence = 'No subscription is shown: choose which ones to follow in Settings.';
     button.textContent = 'Open Settings';
     button.addEventListener('click',()=>settings.click());
@@ -340,13 +363,16 @@ function renderGuide(visible: Provider[]) {
     sentence = 'No usage to show yet: '+(appMissing(target) ? 'set up ' : 'sign in to ')+target.Name+' to see your limits.';
     configureSignIn(button,target);
     button.addEventListener('click',()=>void signInToProvider(target.Name));
+  } else if (!failed && blocked.length > 1) {
+    sentence = 'No usage to show yet: use the buttons on the cards below to sign in or set up.';
+    button = undefined;
   } else {
-    sentence = 'No usage could be read: check your connection, then refresh.';
+    sentence = node ? 'No usage could be read: Quota Desk needs Node.js, so install it, then refresh.'
+      : 'No usage could be read: check your connection, then refresh.';
     button.textContent = 'Refresh now';
     button.addEventListener('click',()=>void refreshUsage(true));
   }
-  guide.replaceChildren(element('p','',sentence),button);
-  if (focused) button.focus({preventScroll:true});
+  guide.replaceChildren(element('p','',sentence),...(button ? [button] : []));
 }
 
 function renderProviders() {
@@ -358,6 +384,7 @@ function renderProviders() {
     const coreIndex = names.indexOf(provider.Name);
     return '#'+palette[(coreIndex >= 0 ? coreIndex : index) % palette.length];
   };
+  const guided = guide.contains(document.activeElement);
   renderTightest(visible,colorFor);
   renderGuide(visible);
   list.replaceChildren(...visible.map((provider, i) => {
@@ -429,10 +456,10 @@ function renderProviders() {
         const display = element('span','',short);
         display.setAttribute('aria-hidden','true');
         label.append(display,element('span','sr-only',q.Label));
-        label.title = q.Label;
       } else {
         label.textContent = q.Label;
       }
+      label.title = q.Label;
       const usage = element('div','usage');
       const meter = gauge(q.Used);
       const percent = usageNumber.format(q.Used);
@@ -468,6 +495,11 @@ function renderProviders() {
     const signIn = trigger?.closest('.provider')?.querySelector<HTMLButtonElement>('.sign-in:not(:disabled)');
     (focused?.classList.contains('sign-in') ? signIn ?? trigger : trigger)?.focus({preventScroll:true});
   }
+  // The guide's button may be gone or disabled after the change: keep the keyboard on something usable.
+  if (guided && !details.open) {
+    (guide.querySelector<HTMLButtonElement>('button:not(:disabled)') ?? list.querySelector<HTMLButtonElement>('.provider-trigger'))
+      ?.focus({preventScroll:true});
+  }
   if (details.open) renderDetails();
   renderTimes();
   share();
@@ -477,7 +509,7 @@ function renderProviders() {
 let shared: Promise<unknown> = Promise.resolve();
 function share() {
   if (!native || detailsWindow || standaloneStyles) return;
-  const state = {providers,signIns:[...signIns],style:committedTheme.name,shown:preferences.providers,busy};
+  const state = {providers,signIns:[...signIns],style:committedTheme.name,shown:preferences.providers,busy,readFailed};
   // One at a time: sent together, a stale "busy" can arrive after the final state.
   shared = shared.then(()=>emitTo('details','quota-state',state)).catch(()=>{});
 }
@@ -643,6 +675,7 @@ function trendFor(name: string, quota: Quota): HTMLElement | undefined {
 function paceLine(provider: Provider, quota: Quota, now: number) {
   if (provider.Status !== 'Current') return '';
   if (quota.Used >= 100) return 'Used up until the reset';
+  if (readFailed) return '';
   const multiple = quota.BurnMultiple;
   const burn = multiple == null ? '' : usageNumber.format(multiple)+'x';
   const pace = quota.PaceStatus || (multiple == null ? '' : multiple > 1 ? 'ahead' : multiple < 1 ? 'behind' : 'on_pace');
@@ -1118,7 +1151,7 @@ function overviewView(data: TokenData, month: TokenData): HTMLElement[] {
   const best = [...data.Models].sort((a,b)=>b.Cost-a.Cost)[0];
   if (best?.Cost > 0) insights.push(best.Model+' is '+percent(best.Cost,cost)+' of the cost.');
   const project = data.Projects.filter(row=>row.Name !== 'Unknown folder').sort((a,b)=>b.Cost-a.Cost || b.Tokens-a.Tokens)[0];
-  if (project) insights.push('Most of the work was in '+project.Name+' ('+percent(project.Cost,cost)+' of the cost).');
+  if (project) insights.push('The largest share was in '+project.Name+(cost > 0 ? ' ('+percent(project.Cost,cost)+' of the cost)' : '')+'.');
   const busiest = [...days].sort((a,b)=>b.Cost-a.Cost)[0];
   if (busiest && days.length > 1) insights.push('Your biggest day was '+rowName('daily',busiest.Name)+', at '+money.format(busiest.Cost)+'.');
   const heat = data.Heat;
@@ -1314,8 +1347,9 @@ async function showDetailsWindow() {
   const stored = localStorage.getItem('quota-details-pin');
   await keepOnTop(stored === null ? Boolean(preferences.topmost) : stored === 'true');
   await listen<{providers: Provider[]; signIns: [string,{busy: boolean; message: string; error?: boolean}][];
-    style: string; shown?: string[]; busy: boolean}>('quota-state',({payload})=>{
+    style: string; shown?: string[]; busy: boolean; readFailed: boolean}>('quota-state',({payload})=>{
     providers = payload.providers;
+    readFailed = payload.readFailed;
     preferences.providers = payload.shown;
     signIns.clear();
     for (const [name,state] of payload.signIns) signIns.set(name,state);
@@ -1441,7 +1475,8 @@ async function refreshUsage(fresh = false) {
   tell('Refreshing usage...');
   share();
   try {
-    const reading: unknown = native ? await invoke('read_usage',{fresh}) : fixture;
+    const failing = fixtureMode === 'failing' || fixtureMode === 'waiting' || fixtureMode === 'noncore';
+    const reading: unknown = native ? await invoke('read_usage',{fresh}) : failing ? undefined : fixture;
     if (!isReading(reading)) throw new Error('Invalid quota data');
     providers = reading;
     lastRead = new Date();
@@ -1633,8 +1668,12 @@ async function checkForUpdate() {
 async function start() {
   window.setInterval(renderTimes,30_000);
   if (!native) {
-    lastRead = new Date();
-    showUpdateAge = true;
+    if (fixtureMode !== 'waiting' && fixtureMode !== 'noncore') {
+      lastRead = new Date();
+      showUpdateAge = true;
+    }
+    // The preview's way to a reading that recovers: the next refresh returns figures again.
+    if (fixtureMode === 'recover') providers = fixture.map(provider=>({...provider,Status:'Usage unavailable',Windows:[],Credits:''}));
     applyStyle(theme);
     return;
   }

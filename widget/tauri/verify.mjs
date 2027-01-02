@@ -230,11 +230,86 @@ try {
   await guide.getByRole('button',{name:'Refresh now'}).press('Enter');
   assert.match(await page.locator('#status').textContent(),/Last checked/);
   assert.equal(await guide.getByRole('button',{name:'Refresh now'}).evaluate(e=>document.activeElement===e),true);
-  await page.goto(new URL('?fixture=signin',target).href);
-  assert.equal(await guide.locator('p').textContent(),'No usage to show yet: sign in to Codex / ChatGPT to see your limits.');
+  // Guide states
+  const visit = name=>page.goto(new URL('?fixture='+name,target).href);
+  const guideText = ()=>guide.locator('p').textContent();
+  const retry = 'No usage could be read: check your connection, then refresh.';
+  const focusOn = selector=>page.evaluate(s=>document.activeElement===document.querySelector(s),selector);
+  // Shown at both widths, whole and inside the window.
+  const readable = async selector=>{
+    for (const width of [440,375]) {
+      await page.setViewportSize({width,height:660});
+      const nodes = page.locator(selector);
+      assert.ok(await nodes.count(),selector);
+      assert.ok(await nodes.evaluateAll(all=>all.every(e=>{
+        const box = e.getBoundingClientRect();
+        return box.height>0 && box.left>=0 && box.right<=innerWidth && e.scrollWidth<=e.clientWidth+1 && e.scrollHeight<=e.clientHeight+1;
+      })),selector+' at '+width);
+    }
+    await page.setViewportSize({width:440,height:660});
+  };
+  await visit('noncore');
+  assert.equal(await guide.isVisible(),false);
+  await page.getByRole('button',{name:'Refresh usage'}).click();
+  assert.equal(await guideText(),retry);
+  await visit('waiting');
+  assert.equal(await guide.isVisible(),false);
+  await visit('none');
+  assert.equal(await guideText(),'No subscription is shown: choose which ones to follow in Settings.');
+  await readable('#guide p, #guide button');
+  await visit('mixed');
+  assert.equal(await guideText(),retry);
+  assert.deepEqual(await guide.getByRole('button').allTextContents(),['Refresh now']);
+  await readable('#guide p, #guide button');
+  await page.locator('#note').screenshot({path:output+'/Guide mixed.png'});
+  await visit('several');
+  assert.equal(await guideText(),'No usage to show yet: use the buttons on the cards below to sign in or set up.');
+  assert.equal(await guide.getByRole('button').count(),0);
+  assert.equal(await page.locator('.provider .sign-in').count(),4);
+  await readable('#guide p');
+  await page.locator('#note').screenshot({path:output+'/Guide several.png'});
+  await visit('signin');
+  assert.equal(await guide.getByRole('button').count(),0);
+  await visit('node');
+  assert.equal(await guideText(),'No usage could be read: Quota Desk needs Node.js, so install it, then refresh.');
+  await readable('#guide p, #guide button');
+  await visit('recover');
+  await guide.getByRole('button',{name:'Refresh now'}).press('Enter');
+  await guide.waitFor({state:'hidden'});
+  assert.equal(await focusOn('.provider-trigger'),true);
+  // No projection on a used-up limit or a stale reading.
+  await visit('spent');
+  assert.equal(await page.locator('.run-out').count(),0);
+  await page.getByRole('button',{name:'Codex / ChatGPT subscription details'}).click();
+  const open = page.locator('#details');
+  assert.equal(await open.getByText('Used up until the reset',{exact:true}).count(),1);
+  assert.equal(await open.getByText('Window length 5 hours',{exact:true}).isVisible(),true);
+  await page.keyboard.press('Escape');
+  // A failed refresh ends every projection.
+  await visit('failing');
+  assert.equal(await page.locator('.run-out').count(),3);
+  await readable('.run-out, .run-out span');
+  await page.getByRole('button',{name:'Codex / ChatGPT subscription details'}).click();
+  assert.equal(await open.getByText(/^Runs out about [A-Za-z]{3} \d{2}:\d{2}, 1h 28m before reset · 1[.,]4x pace$/).count(),1);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'Refresh usage'}).click();
+  assert.match(await page.locator('#status').textContent(),/^Refresh failed/);
+  assert.equal(await page.locator('.run-out').count(),0);
+  await page.getByRole('button',{name:'Codex / ChatGPT subscription details'}).click();
+  assert.equal(await open.getByText(/Runs out|May run out|Should last/).count(),0);
+  await page.keyboard.press('Escape');
+  await visit('long');
+  const long = page.locator('.quota-name[title="GPT-5.3-Codex-Spark / 5-hour"]');
+  assert.equal(await long.textContent(),'GPT-5.3-Codex-Spark / 5-hour');
+  assert.ok(await long.evaluate(e=>e.scrollWidth>e.clientWidth && getComputedStyle(e).textOverflow==='ellipsis'));
+  assert.equal(new Set(await page.locator('.quota').evaluateAll(rows=>rows.map(row=>row.getBoundingClientRect().height))).size,1);
+  await visit('one');
+  assert.equal(await guideText(),'No usage to show yet: sign in to Codex / ChatGPT to see your limits.');
+  await readable('#guide p, #guide button');
   await page.evaluate(()=>{ window.openedSignIn = undefined; });
   await guide.getByRole('button',{name:'Sign in to Codex / ChatGPT'}).press('Enter');
   assert.equal(await page.evaluate(()=>window.openedSignIn),signIns.codex.url);
+  // End guide states
   // Both kinds of warning, in every theme.
   await page.goto(new URL('?fixture=runout',target).href);
   assert.equal(await page.locator('.provider .run-out:not(.early)').count(),1);

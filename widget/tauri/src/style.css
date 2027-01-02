@@ -257,9 +257,12 @@ button svg { width: 16px; height: 16px; }
   line-height: 14px;
 }
 .quota-name {
+  min-width: 0;
+  overflow: hidden;
   font-size: 12px;
   color: var(--muted);
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .quota .usage { display: contents; }
 .usage strong { font-size: 13px; font-weight: 650; text-align: right; white-space: nowrap; }
