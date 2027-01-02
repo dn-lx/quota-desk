@@ -84,7 +84,7 @@ AI subscriptions
 | --- | --- |
 | Price and markets | Free, all markets |
 | Category | Developer tools |
-| Website | `https://dn-lx.github.io/quota-desk/` |
+| Website | `https://quota-desk.dnlx.net/` |
 | Support contact | `https://github.com/dn-lx/quota-desk/issues` |
 | Privacy policy | `https://github.com/dn-lx/quota-desk/blob/main/docs/PRIVACY.md` |
 | Restricted capability `runFullTrust` | Quota Desk is a desktop app packaged as MSIX. Full trust is needed to run its Win32 desktop process, its PowerShell and Node.js helpers inside the package, and the command-line programs of the AI providers that the user has installed, which it asks for the user's usage. |
