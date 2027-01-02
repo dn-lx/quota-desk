@@ -2,6 +2,14 @@
 
 Copied from the [release notes](https://github.com/dn-lx/quota-desk/releases). Dates are the release dates in UTC.
 
+## [0.5.7](https://github.com/dn-lx/quota-desk/releases/tag/v0.5.7) - 2027-01-02
+
+- The widget warns you when a limit is likely to run out before it resets, and says when.
+- When no usage can be shown, one sentence says what to do next, with the button for it.
+- The details window puts the limits first and its eight tabs in one row. The arrow keys move between them.
+- A failed refresh is shown as failed, with the last reading, and no longer looks finished.
+- Quota Desk is also in the [Microsoft Store](https://apps.microsoft.com/detail/9PHG8GBRNJQ1), and its website has a new address: [quota-desk.dnlx.net](https://quota-desk.dnlx.net/).
+
 ## [0.5.6](https://github.com/dn-lx/quota-desk/releases/tag/v0.5.6) - 2026-12-26
 
 - Quota Desk no longer reads the sign-ins that other apps saved. It asks each provider's own program, or uses a documented address with your own key.
