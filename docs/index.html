@@ -79,8 +79,8 @@ footer div div{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:14px}
 <div>
 <h1>See how much of your AI limits is left</h1>
 <p>Quota Desk is a small widget for your Windows desktop. It shows what you have used of Codex / ChatGPT, Claude, Antigravity and GitHub Copilot, and when each limit resets.</p>
-<a class="get" href="https://github.com/dn-lx/quota-desk/releases/latest/download/QuotaDesk-x64-Setup.exe">Download for Windows 11</a>
-<p class="fine">Free and open source. About 49 MB, no administrator rights needed. <a href="#warning">Windows may show a warning.</a></p>
+<a class="get" href="https://apps.microsoft.com/detail/9PHG8GBRNJQ1">Get it from the Microsoft Store</a>
+<p class="fine">Free and open source, for Windows 11. You can also <a href="#setup-file">use the setup file</a>.</p>
 </div>
 <img src="images/widget.png" width="880" height="1164" alt="The Quota Desk widget: the tightest limit at the top, then usage bars and reset times for each provider. Sample data.">
 </main>
@@ -123,11 +123,12 @@ footer div div{display:flex;flex-wrap:wrap;gap:0 24px;margin-bottom:14px}
 <section class="band field" id="install"><div class="wrap">
 <h2>Install it in three steps</h2>
 <ol>
-<li><h3>Open the setup file</h3><p><a href="https://github.com/dn-lx/quota-desk/releases/latest/download/QuotaDesk-x64-Setup.exe">Download it</a> and open it. It installs for your Windows user only.</p></li>
-<li><h3>Choose your privacy settings</h3><p>Setup asks about automatic updates and provider incidents before it installs anything.</p></li>
-<li><h3>Open Quota Desk from Start</h3><p>It asks Codex, Claude Code, Antigravity and the GitHub Copilot CLI on your computer. If one is missing or signed out, its card has a button for it.</p></li>
+<li><h3>Get it from the Store</h3><p>Install <a href="https://apps.microsoft.com/detail/9PHG8GBRNJQ1">Quota Desk from the Microsoft Store</a>. The Store also keeps it up to date.</p></li>
+<li><h3>Open it from Start</h3><p>Under Settings you choose what it shows, whether it starts with Windows, and whether it reads the providers’ status pages.</p></li>
+<li><h3>Sign in to your providers</h3><p>It asks Codex, Claude Code, Antigravity and the GitHub Copilot CLI on your computer. If one is missing or signed out, its card has a button for it.</p></li>
 </ol>
-<div class="note" id="warning"><h3>If Windows shows “Windows protected your PC”</h3><p>Quota Desk is not code-signed yet, so Windows does not know the publisher. If you trust this project, select <b>More info</b>, then <b>Run anyway</b>. To check the file first, run <code>Get-FileHash QuotaDesk-x64-Setup.exe</code> in PowerShell and compare the result with the checksum on the <a href="https://github.com/dn-lx/quota-desk/releases/latest">release page</a>.</p></div>
+<div class="note" id="setup-file"><h3>Without the Store</h3><p><a href="https://github.com/dn-lx/quota-desk/releases/latest/download/QuotaDesk-x64-Setup.exe">Download the setup file</a> (about 49 MB) and open it. It installs for your Windows user only and needs no administrator rights. Setup asks about automatic updates and provider incidents before it installs anything.</p></div>
+<div class="note" id="warning"><h3>If Windows shows “Windows protected your PC”</h3><p>This concerns the setup file only. It is not code-signed yet, so Windows does not know the publisher. If you trust this project, select <b>More info</b>, then <b>Run anyway</b>. To check the file first, run <code>Get-FileHash QuotaDesk-x64-Setup.exe</code> in PowerShell and compare the result with the checksum on the <a href="https://github.com/dn-lx/quota-desk/releases/latest">release page</a>.</p></div>
 </div></section>
 
 <section class="band" id="privacy"><div class="wrap two" style="align-items:start">

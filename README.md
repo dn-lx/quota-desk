@@ -7,9 +7,9 @@ Quota Desk is a Windows desktop widget that shows how much of your AI subscripti
 Quota Desk is an independent project. It is not affiliated with Anthropic, OpenAI, Google or GitHub.
 
 <p>
-  <a href="https://github.com/dn-lx/quota-desk/releases/latest/download/QuotaDesk-x64-Setup.exe"><b>⬇ Download Quota Desk for Windows 11 (x64)</b></a>
+  <a href="https://apps.microsoft.com/detail/9PHG8GBRNJQ1"><b>⬇ Get Quota Desk from the Microsoft Store</b></a>
   <br>
-  <sub><a href="https://github.com/dn-lx/quota-desk/releases/latest">Release notes and checksum</a> · unsigned build · installs for your user only</sub>
+  <sub>Windows 11 (x64) · or the <a href="https://github.com/dn-lx/quota-desk/releases/latest/download/QuotaDesk-x64-Setup.exe">setup file</a> (<a href="https://github.com/dn-lx/quota-desk/releases/latest">release notes and checksum</a>)</sub>
 </p>
 
 <img src="docs/images/widget.png" width="440" alt="The Quota Desk widget: the tightest limit at the top, then 5-hour, weekly and monthly usage for each provider">
@@ -18,8 +18,12 @@ All screenshots show sample data.
 
 ## Install
 
+**From the Microsoft Store (recommended).** Get [Quota Desk](https://apps.microsoft.com/detail/9PHG8GBRNJQ1). Microsoft signs it, so Windows shows no warning, and the Store keeps it up to date. Then continue with step 4.
+
+**With the setup file.**
+
 1. Download [QuotaDesk-x64-Setup.exe](https://github.com/dn-lx/quota-desk/releases/latest/download/QuotaDesk-x64-Setup.exe) and open it.
-2. The build is not code-signed yet, so Windows SmartScreen may warn you. If you trust this repository, select **More info**, then **Run anyway**.
+2. The setup file is not code-signed yet, so Windows SmartScreen may warn you. If you trust this repository, select **More info**, then **Run anyway**.
 3. Follow the setup. The desktop shortcut is optional. No administrator rights are needed.
 4. Open **Quota Desk** from Start, then sign in to your providers through their own programs. The card says when a program is missing or needs a sign-in, and has a button for it.
 
@@ -31,7 +35,7 @@ Click a subscription to open its details in a window of its own, which you can p
 
 **Overview** leads with what the period cost and whether that is up or down on the week before, then shows what prompt caching saved, where the tokens went, cost per day split by model, and plain sentences on what stands out (top model and project, busiest weekday and hour, cost per working hour). **Hours** adds a week-by-hour heatmap.
 
-An installed copy checks GitHub for a newer release shortly after it starts and every hour, installs it and restarts. The download is checked against the release's checksum. The builds are not code-signed, so this trusts whoever can publish releases here. To switch it off, open **Settings**, then **Desktop**, and clear **Install updates automatically**.
+The Store updates the Store version. A copy installed with the setup file checks GitHub for a newer release shortly after it starts and every hour, installs it and restarts. The download is checked against the release's checksum. The builds are not code-signed, so this trusts whoever can publish releases here. To switch it off, open **Settings**, then **Desktop**, and clear **Install updates automatically**.
 
 ## Mini widget, taskbar and tray
 

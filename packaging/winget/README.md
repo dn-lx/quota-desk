@@ -1,6 +1,6 @@
 # WinGet package
 
-These files describe the v0.5.4 release for [WinGet](https://github.com/microsoft/winget-pkgs). They were submitted on 26 December 2026 and wait for Microsoft's review: [microsoft/winget-pkgs#518100](https://github.com/microsoft/winget-pkgs/pull/518100).
+These files describe the v0.5.4 release for [WinGet](https://github.com/microsoft/winget-pkgs). Quota Desk is not in the WinGet package list: the request of 26 December 2026, [microsoft/winget-pkgs#518100](https://github.com/microsoft/winget-pkgs/pull/518100), was closed on 31 December 2026 without being merged, in favour of the Microsoft Store.
 
 To submit a release, on Windows 11:
 
